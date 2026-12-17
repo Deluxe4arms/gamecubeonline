@@ -18,11 +18,18 @@ if (fsopt && !isEmbedded) {
   fsopt.checked = true;
 }
 
+const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+if (IS_IPAD_OR_IOS) {
+  document.getElementById('file')?.removeAttribute('accept');
+}
+
 // Keep the screen awake during gameplay for all visitors (Wake Lock + silent video fallback in standalone mode).
 let iframeWakeLock = null;
 let standaloneWakeVideo = null;
 const startStandaloneWakeVideo = () => {
-  if (isEmbedded || standaloneWakeVideo) {
+  if (isEmbedded || IS_IPAD_OR_IOS || standaloneWakeVideo) {
     standaloneWakeVideo?.play?.().catch(() => {});
     return;
   }

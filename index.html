@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#090d18">
   <meta name="description" content="Mr. Jerome Games GameCube Arcade — play your own GameCube disc images in fullscreen right in your browser.">
   <title>Mr. Jerome Games — GameCube Arcade</title>
@@ -111,7 +113,14 @@
               <option value="webgpu_4x">GameCube 4× Ultra HD (4K Upscaled)</option>
             </select>
           </label>
-          <div class="info-note">Powered by native WebGPU WGSL shaders with automatic software fallback, save states (F5/F7), and instant fullscreen.</div>
+          <label class="mode-picker" for="cpu-mode">
+            <span>CPU ENGINE (IPADOS / SAFARI)</span>
+            <select id="cpu-mode">
+              <option value="6" selected>WebAssembly Block Compiler (Fastest)</option>
+              <option value="5">WebAssembly Cached Interpreter (Safe Mode)</option>
+            </select>
+          </label>
+          <div class="info-note">Powered by dynamic PowerPC-to-WebAssembly compilation + WebGPU WGSL shaders (WebKit &amp; iPadOS ready, no native JIT required), save states (F5/F7), and instant fullscreen.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
           <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>

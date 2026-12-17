@@ -50,11 +50,21 @@ const stageDot = document.querySelector('#stage-dot');
 const sidebarGameTitle = document.querySelector('#sidebar-game-title');
 const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
+const cpuModeSelect = document.querySelector('#cpu-mode');
+
+const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+// On iPadOS / iOS Safari, custom extensions in accept="..." grey out .iso/.rvz/.gcm
+// files in the Files app picker. Removing accept lets iPad users pick any disc image.
+if (IS_IPAD_OR_IOS && fileInput) {
+  fileInput.removeAttribute('accept');
+}
 
 const VIDEO_MODE_PARAMS = {
-  webgpu_2x: 'embed=1&renderer=webgpu&ir=2&cpu=6&dual=1',
-  webgpu_3x: 'embed=1&renderer=webgpu&ir=3&cpu=6&dual=1',
-  webgpu_4x: 'embed=1&renderer=webgpu&ir=4&cpu=6&dual=1'
+  webgpu_2x: { renderer: 'webgpu', ir: '2', dual: '1' },
+  webgpu_3x: { renderer: 'webgpu', ir: '3', dual: '1' },
+  webgpu_4x: { renderer: 'webgpu', ir: '4', dual: '1' }
 };
 
 if (videoModeSelect) {
@@ -86,6 +96,9 @@ navigator.storage?.persist?.().catch(() => {});
 // 1) Screen Wake Lock API (modern Chrome/Edge/Safari/Firefox)
 // 2) Tiny 1x1 silent looping MediaStream <video> fallback (triggers OS media sleep-blocker on Linux/X11/Wayland/Windows/macOS)
 function startKeepAwakeVideo() {
+  // iPadOS / iOS Safari natively supports Screen Wake Lock (16.4+) and a hidden
+  // <video> element can interfere with Web Audio focus on WebKit.
+  if (IS_IPAD_OR_IOS) return;
   if (keepAwakeVideo) {
     keepAwakeVideo.play?.().catch(() => {});
     return;
@@ -287,8 +300,23 @@ async function exitSiteFullscreen() {
 
 function getEmulatorSrc() {
   const mode = videoModeSelect?.value || 'webgpu_2x';
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.webgpu_2x;
-  return `player/?${query}`;
+  const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.webgpu_2x;
+  const cpu = cpuModeSelect?.value === '5' ? '5' : '6';
+  const q = new URLSearchParams({
+    embed: '1',
+    renderer: cfg.renderer,
+    ir: cfg.ir,
+    cpu,
+    dual: cfg.dual
+  });
+  // On iPadOS / iOS WebKit: disable WASM tail-call chaining (jitoff=2) so Safari's
+  // built-in WASM engine accelerates translated PowerPC blocks without crashing, and
+  // keep the shared heap fixed at 384 MiB so iPadOS doesn't Jetsam-kill the tab.
+  if (IS_IPAD_OR_IOS) {
+    q.set('jitoff', '2');
+    q.set('mem', '384');
+  }
+  return `player/?${q.toString()}`;
 }
 
 function preloadEmulatorInBackground(forceReload = false) {
@@ -443,17 +471,23 @@ if (tryDemoBtn) {
   tryDemoBtn.addEventListener('click', () => launchBuiltInDemo());
 }
 
+async function reloadEmulatorWithCurrentSettings() {
+  await flushEmulatorSaves();
+  if (lastSelectedFile) {
+    mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+  } else if (lastDemoUrl) {
+    launchBuiltInDemo({ forceReload: true });
+  } else {
+    preloadEmulatorInBackground(true);
+  }
+}
+
 if (videoModeSelect) {
-  videoModeSelect.addEventListener('change', async () => {
-    await flushEmulatorSaves();
-    if (lastSelectedFile) {
-      mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
-    } else if (lastDemoUrl) {
-      launchBuiltInDemo({ forceReload: true });
-    } else {
-      preloadEmulatorInBackground(true);
-    }
-  });
+  videoModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
+}
+
+if (cpuModeSelect) {
+  cpuModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
 // Pre-warm the emulator iframe + WASM GPU core immediately on page load so
@@ -701,6 +735,9 @@ setCheck('gamepad', 'CONNECT A CONTROLLER', 'warn');
 (async () => {
   if (!navigator.gpu) {
     webgpuHardwareAvailable = false;
+    if (IS_IPAD_OR_IOS && playerWarning && !emulatorMounted) {
+      playerWarning.textContent = 'WebGPU is off in Safari on this iPad. Enable it in Settings → Safari → Advanced → Feature Flags → WebGPU (or update to iPadOS 26) for full HD speed; software mode still runs automatically.';
+    }
     return;
   }
   try {
