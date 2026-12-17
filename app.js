@@ -386,7 +386,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
 
   if (fileStatus) {
-    fileStatus.textContent = `SELECTED: ${file.name} · ${size} · LOCAL FILE ONLY`;
+    fileStatus.textContent = `SELECTED: ${file.name} · ${size} · READY TO PLAY`;
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
@@ -395,7 +395,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   }
 
   ensureEmulatorLoaded(forceReload);
-  setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · LOCAL DISC`);
+  setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · GAMECUBE DISC`);
   enterSiteFullscreen({ requestNative: true });
 
   if (emulatorReady && !forceReload) {
@@ -597,7 +597,7 @@ window.addEventListener('message', async (event) => {
     }
     syncEmulatorFullscreen();
   } else if (data.type === 'gamecube:game-loaded') {
-    setGameActiveUi(data.title || 'GameCube Game', data.gameId ? `GAME ID: ${data.gameId}` : 'PLAYING LOCALLY');
+    setGameActiveUi(data.title || 'GameCube Game', data.gameId ? `GAME ID: ${data.gameId}` : 'PLAYING IN BROWSER');
     if (playerWarning) {
       playerWarning.textContent = `Playing ${data.title || 'GameCube game'}. Press Esc anytime to exit fullscreen.`;
     }
