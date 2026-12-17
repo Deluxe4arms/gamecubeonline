@@ -84,6 +84,8 @@ let webgpuHardwareAvailable = null;
 let saveNoticeUntil = 0;
 let pendingFlushWaiters = new Map();
 let flushReqSeq = 0;
+let fifoAutoRecoverInFlight = false;
+let lastFifoRecoveredKey = '';
 let screenWakeLock = null;
 let keepAwakeVideo = null;
 let keepAwakeTimer = null;
@@ -311,17 +313,16 @@ function getEmulatorSrc() {
     cpu,
     dual
   });
-  // Compute jitoff bitmask:
-  // - iPadOS/iOS WebKit needs bit 2 (disable WASM tail-call chaining) + fixed 384 MiB heap.
-  // - Accurate FIFO mode (6_single) adds bits 128 (32-byte FIFO hand-over instead of 256-byte batching)
-  //   + 32 (no region compiler) + 64 (no direct EABI shortcuts) alongside dual=0 to stop GFX FIFO desyncs.
-  let jitoff = IS_IPAD_OR_IOS ? 2 : 0;
+  // Compute jitoff bitmask across ALL video modes:
+  // - Bit 128 is ALWAYS on (accurate 32-byte FIFO hand-over instead of 256-byte batching)
+  //   to prevent GFX FIFO Unknown Opcode desyncs across 2x/3x/4x and iPadOS/desktop.
+  // - iPadOS/iOS WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 384 MiB heap.
+  // - Accurate FIFO Single-Core mode (6_single) also sets bits 32 (no region compiler) + 64 (no EABI shortcuts).
+  let jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   if (cpuSel === '6_single') {
-    jitoff |= (128 | 32 | 64);
+    jitoff |= (32 | 64);
   }
-  if (jitoff) {
-    q.set('jitoff', String(jitoff));
-  }
+  q.set('jitoff', String(jitoff));
   if (IS_IPAD_OR_IOS) {
     q.set('mem', '384');
   }
@@ -416,6 +417,10 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   lastSelectedFile = file;
   lastDemoUrl = null;
   pendingDemoUrl = null;
+  if (!forceReload) {
+    fifoAutoRecoverInFlight = false;
+    lastFifoRecoveredKey = '';
+  }
   const size = file.size >= 1024 ** 3
     ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
@@ -691,13 +696,30 @@ window.addEventListener('message', async (event) => {
       playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
     }
   } else if (data.type === 'gamecube:error') {
+    const msg = data.message || 'Could not load disc image.';
+    if (/GFX FIFO|Unknown Opcode/i.test(msg) && cpuModeSelect && (lastSelectedFile || lastDemoUrl) && !fifoAutoRecoverInFlight) {
+      const curCpu = cpuModeSelect.value;
+      const nextCpu = curCpu === '6' ? '6_single' : (curCpu === '6_single' || curCpu === '5') ? '5_single' : null;
+      const recoveryKey = `${lastSelectedFile?.name || lastDemoUrl?.url || ''}|${curCpu}->${nextCpu}`;
+      if (nextCpu && lastFifoRecoveredKey !== recoveryKey) {
+        fifoAutoRecoverInFlight = true;
+        lastFifoRecoveredKey = recoveryKey;
+        cpuModeSelect.value = nextCpu;
+        const nextLabel = cpuModeSelect.selectedOptions?.[0]?.textContent || nextCpu;
+        if (playerWarning) {
+          saveNoticeUntil = Date.now() + 12000;
+          playerWarning.textContent = `GFX FIFO desync detected — automatically switching to ${nextLabel} and rebooting…`;
+        }
+        setTimeout(async () => {
+          await reloadEmulatorWithCurrentSettings();
+          fifoAutoRecoverInFlight = false;
+        }, 300);
+        return;
+      }
+    }
     if (playerWarning) {
       saveNoticeUntil = Date.now() + 12000;
-      const msg = data.message || 'Could not load disc image.';
-      const tip = /GFX FIFO|Unknown Opcode/i.test(msg)
-        ? ' — Tip: switch CPU ENGINE to "WASM Compiler · Accurate FIFO" or "Cached Interpreter · Single Core".'
-        : '';
-      playerWarning.textContent = `Emulator error: ${msg}${tip}`;
+      playerWarning.textContent = `Emulator error: ${msg}`;
     }
   }
 });

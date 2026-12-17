@@ -203,6 +203,9 @@ class Instance {
         $('info').textContent = m.text;
         notice(m.text);
         window.gcwOnError?.(m.text);
+        if (!params.get('embed') && /GFX FIFO|Unknown Opcode/i.test(m.text) && current && !fifoRecovering) {
+          recoverFromFifoDesync();
+        }
       }
     }
   }
@@ -285,9 +288,26 @@ class Instance {
 }
 
 // iPhone and iPad browsers (all of them run Safari's engine) crash on the translator's block chaining
-// (WebAssembly tail calls), so it is off there; ?jitoff=N overrides. Measured on iOS 27.2.
+// (WebAssembly tail calls), so bit 2 is off there. Bit 128 disables 256-byte gather-pipe batching
+// globally (using accurate 32-byte FIFO hand-overs) to prevent GFX FIFO Unknown Opcode desyncs.
 function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
-function defaultJitOff() { return isIOS() ? 2 : 0; }
+function defaultJitOff() { return (isIOS() ? 2 : 0) | 128; }
+
+let fifoRecovering = false;
+function recoverFromFifoDesync() {
+  if (!current || fifoRecovering) return;
+  if ($('dual').checked) {
+    fifoRecovering = true;
+    $('dual').checked = false;
+    notice('GFX FIFO desync detected — automatically switching to Single-Core Accurate FIFO mode…');
+    setTimeout(() => { fifoRecovering = false; if (current) load(current.file, current.name); }, 250);
+  } else if ($('cpu').value === '6') {
+    fifoRecovering = true;
+    $('cpu').value = '5';
+    notice('GFX FIFO desync detected — automatically switching to Cached Interpreter Single-Core mode…');
+    setTimeout(() => { fifoRecovering = false; if (current) load(current.file, current.name); }, 250);
+  }
+}
 
 // Emulator memory: 640 MiB on computers, 384 MiB (fixed) on phones and tablets (whose browsers kill tabs that
 // take too much); ?mem=N overrides.
