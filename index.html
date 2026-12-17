@@ -8,7 +8,7 @@
   <title>LEGO Star Wars Arcade — Browser GameCube Player</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -51,18 +51,28 @@
       <div class="section-kicker">YOUR NEXT MISSION</div>
       <div class="section-title-row"><div><h2>READY TO <em>PLAY?</em></h2><p>Load your own GameCube disc image into the browser emulator.</p></div><span class="status-chip"><i></i> ARCADE LAUNCHER</span></div>
       <div class="player-card">
-        <div class="player-screen">
-          <div class="screen-stars"></div>
-          <div class="screen-top"><span>LSW // GAMECUBE</span><span class="screen-live"><i></i> PLAYER BAY</span></div>
-          <div class="screen-center">
-            <div class="screen-emblem"><span>✦</span></div>
-            <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
-            <p>Choose a supported disc image to prepare your session.</p>
-            <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
-            <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.ciso,.nkit.iso,application/octet-stream" hidden>
-            <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
+        <div class="player-screen" id="player-stage">
+          <div class="player-placeholder" id="player-placeholder">
+            <div class="screen-stars"></div>
+            <div class="screen-top"><span>LSW // GAMECUBE</span><span class="screen-live"><i></i> PLAYER BAY</span></div>
+            <div class="screen-center">
+              <div class="screen-emblem"><span>✦</span></div>
+              <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
+              <p>Select or drop a GameCube disc image to launch fullscreen right here.</p>
+              <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
+              <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.ciso,.wbfs,.wad,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
+              <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
+            </div>
+            <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">LOCAL ONLY</div>
           </div>
-          <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">LOCAL ONLY</div>
+          <iframe
+            id="emulator-frame"
+            class="emulator-frame"
+            title="GameCube Emulator Player"
+            allow="fullscreen; gamepad; autoplay"
+            allowfullscreen
+            hidden
+          ></iframe>
         </div>
         <aside class="player-info">
           <div class="info-top"><span class="info-label">FEATURED GAME</span><span class="rating-tag">GAMECUBE</span></div>
@@ -70,11 +80,12 @@
           <p class="game-subtitle">THE ORIGINAL TRILOGY ADVENTURE</p>
           <div class="info-divider"></div>
           <div class="spec-row"><span>PLATFORM</span><b>NINTENDO GAMECUBE</b></div>
-          <div class="spec-row"><span>FILE TYPES</span><b>ISO · GCM · RVZ*</b></div>
+          <div class="spec-row"><span>FILE TYPES</span><b>ISO · GCM · RVZ · CISO</b></div>
           <div class="spec-row"><span>INPUT</span><b>KEYBOARD / GAMEPAD</b></div>
-          <div class="info-note">*Actual supported formats depend on the emulator build. The selected file is not uploaded.</div>
-          <a class="button button-outline full-button" href="player/">OPEN EMULATOR PLAYER <b>↗</b></a>
-          <div class="player-warning" id="player-warning">Select a disc, then open the emulator to begin. The emulator loads the file locally in your browser.</div>
+          <div class="info-note">The GameCube emulator runs directly on this page and switches to fullscreen automatically when you start playing.</div>
+          <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
+          <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
+          <div class="player-warning" id="player-warning">Select or drop a GameCube disc to launch the emulator in fullscreen.</div>
         </aside>
       </div>
       <div class="privacy-line"><span>🔒</span> PRIVATE BY DESIGN — file selection is local to your browser. Nothing is sent to this website.</div>
@@ -96,8 +107,9 @@
         <div class="control-item"><kbd>W A S D</kbd><span>MAIN STICK</span></div>
         <div class="control-item"><kbd>↑ ↓ ← →</kbd><span>D-PAD</span></div>
         <div class="control-item"><kbd>ENTER</kbd><span>START</span></div>
-        <div class="control-item"><kbd>X Z S A</kbd><span>A / B / X / Y</span></div>
+        <div class="control-item"><kbd>X Z V B</kbd><span>A / B / X / Y</span></div>
         <div class="control-item"><kbd>Q E C</kbd><span>L / R / Z</span></div>
+        <div class="control-item"><kbd>I J K L</kbd><span>C-STICK</span></div>
         <div class="control-item"><kbd>USB / BT</kbd><span>GAMEPAD</span></div>
       </div>
     </section>

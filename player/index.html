@@ -41,8 +41,14 @@
             <div class="crt-bezel">
               <div class="screen-viewport">
                 <canvas id="screen" width="640" height="480" aria-label="Emulator screen"></canvas>
+                <div class="idle-overlay" id="idleOverlay">
+                  <div class="idle-badge">GAMECUBE EMULATOR READY</div>
+                  <p class="idle-title">Insert a GameCube Disc</p>
+                  <p class="idle-sub">Select or drop an .iso, .gcm, .rvz, or .ciso file. Plays fullscreen automatically.</p>
+                  <label class="idle-cta" for="romInput">&#xFF0B; Select Game File</label>
+                </div>
                 <div class="blank-probe-notice" id="blankProbeNotice" role="status" hidden></div>
-                <div class="screen-osd" id="screenHud">
+                <div class="screen-osd" id="screenHud" hidden>
                   <span><strong id="hudFps">0</strong> present</span>
                   <span><strong id="hudVisualFps">0</strong> visual</span>
                   <span><strong id="hudSpeed">0%</strong> speed</span>
@@ -69,13 +75,23 @@
                 <div class="scanlines" aria-hidden="true"></div>
               </div>
             </div>
+            <div class="fs-toolbar" id="fsToolbar" aria-label="Fullscreen controls">
+              <span class="fs-game-name" id="fsGameName">GameCube</span>
+              <div class="fs-actions">
+                <button id="fsPauseButton" type="button" title="Pause or resume">Pause</button>
+                <button id="fsMuteButton" type="button" title="Mute or unmute">Mute</button>
+                <button id="fsAspectButton" type="button" title="Cycle aspect ratio (4:3, 16:9, Fill)">4:3</button>
+                <button id="fsNativeButton" type="button" title="Toggle monitor fullscreen">&#x26F6; Fullscreen</button>
+                <button id="fsExitButton" type="button" title="Exit fullscreen (Esc)">&#x2715; Exit</button>
+              </div>
+            </div>
             <div class="crt-footer">
               <span class="power-light"></span>
               <div class="transport" aria-label="Playback controls">
                 <label class="file-button tip" data-tip="Open a GameCube disc image">
                   <span class="glyph" aria-hidden="true">&#x23CF;</span>
                   <span class="btn-text">Open disc</span>
-                  <input id="romInput" type="file" accept=".iso,.gcm,.rvz,.wbfs,.wad,.dol,.elf">
+                  <input id="romInput" type="file" accept=".iso,.gcm,.rvz,.ciso,.wbfs,.wad,.dol,.elf">
                 </label>
                 <button id="runButton" class="tip" type="button" data-tip="Pause or resume emulation" aria-label="Pause">
                   <span class="glyph" aria-hidden="true">&#x23F8;</span>
@@ -87,8 +103,8 @@
                   <span class="glyph" aria-hidden="true">&#x1F507;</span>
                 </button>
                 <button id="gameFullscreenButton" class="tip" type="button"
-                        data-tip="Fullscreen game (1080p output)" aria-label="Fullscreen game in HD">
-                  <span class="glyph" aria-hidden="true">&#x26F6;</span><span class="fullscreen-hd-label">HD</span>
+                        data-tip="Fullscreen game" aria-label="Fullscreen game">
+                  <span class="glyph" aria-hidden="true">&#x26F6;</span><span class="fullscreen-hd-label">FULL</span>
                 </button>
                 <span class="transport-sep" aria-hidden="true"></span>
                 <button id="saveButton" class="tip" type="button" data-tip="Save state to a slot" aria-label="Save state">
@@ -110,6 +126,7 @@
                 <select id="aspectSelect">
                   <option value="4:3">4:3</option>
                   <option value="16:9">16:9</option>
+                  <option value="fill">Fill</option>
                 </select>
               </label>
               <span class="volume-dial tip" data-tip="Volume">

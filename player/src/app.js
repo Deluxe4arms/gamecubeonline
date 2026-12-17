@@ -53,6 +53,14 @@ const elements = {
   frameCounter: document.querySelector("#frameCounter"),
   fullscreenButton: document.querySelector("#fullscreenButton"),
   gameFullscreenButton: document.querySelector("#gameFullscreenButton"),
+  idleOverlay: document.querySelector("#idleOverlay"),
+  fsToolbar: document.querySelector("#fsToolbar"),
+  fsGameName: document.querySelector("#fsGameName"),
+  fsPauseButton: document.querySelector("#fsPauseButton"),
+  fsMuteButton: document.querySelector("#fsMuteButton"),
+  fsAspectButton: document.querySelector("#fsAspectButton"),
+  fsNativeButton: document.querySelector("#fsNativeButton"),
+  fsExitButton: document.querySelector("#fsExitButton"),
   fpsCounter: document.querySelector("#fpsCounter"),
   visualFpsCounter: document.querySelector("#visualFpsCounter"),
   gameSpeedCounter: document.querySelector("#gameSpeedCounter"),
@@ -126,6 +134,18 @@ const elements = {
 
 const DEBUG_PREF_KEY = "wasm-dolphin.debug-open";
 const OSD_PREF_KEY = "wasm-dolphin.osd-visible";
+const URL_PARAMS = new URLSearchParams(window.location.search);
+const isEmbedded = URL_PARAMS.get("embed") === "1" && window.parent && window.parent !== window;
+const autoFullscreenEnabled = URL_PARAMS.get("nofullscreen") !== "1";
+
+if (isEmbedded) {
+  document.body.classList.add("embed-mode");
+}
+
+let playingFullscreen = false;
+let parentFullscreenActive = false;
+let fsHideTimer = null;
+let mountInFlight = false;
 
 const keyboardPressed = new Set();
 let touchPressed = new Set();
@@ -249,8 +269,9 @@ wireVolumeDial();
 wireAspectSelect();
 wireScreenFit();
 wireFileMounting();
-restoreSelectedGame();
 wireTransport();
+wireFullscreenToolbar();
+wireParentBridge();
 wireKeyboard();
 wireTouchControls();
 wireGamepadPolling();
@@ -263,7 +284,14 @@ startMainThreadProfiler();
 
 host
   .init()
-  .then(runSmokeScenario)
+  .then(async () => {
+    if (isEmbedded) {
+      notifyParent({ type: "gamecube:ready" });
+    } else {
+      await restoreSelectedGame();
+    }
+    await runSmokeScenario();
+  })
   .catch((error) => {
     setStatus(error.message, "error");
   });
@@ -304,6 +332,12 @@ function updateRuntimeControls(info) {
   setTransportGlyph(elements.muteButton,
                     /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
                     audio.label(), "Mute or unmute audio");
+  if (elements.fsPauseButton) {
+    elements.fsPauseButton.textContent = info.running ? "Pause" : "Resume";
+  }
+  if (elements.fsMuteButton) {
+    elements.fsMuteButton.textContent = audio.muted ? "Unmute" : "Mute";
+  }
 }
 
 function updateDebugMetrics(info) {
@@ -443,16 +477,197 @@ function wireTransport() {
   elements.gameFullscreenButton.addEventListener("click", toggleGameFullscreen);
 }
 
-async function toggleGameFullscreen() {
-  try {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen();
-    } else {
-      await elements.dropZone.requestFullscreen();
-    }
-  } catch (error) {
-    setStatus(`Fullscreen unavailable: ${error?.message || error}`, "error");
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+async function requestElementFullscreen(element) {
+  if (!element) return false;
+  if (typeof element.requestFullscreen === "function") {
+    await element.requestFullscreen();
+    return true;
   }
+  if (typeof element.webkitRequestFullscreen === "function") {
+    element.webkitRequestFullscreen();
+    return true;
+  }
+  return false;
+}
+
+async function exitDocumentFullscreen() {
+  if (typeof document.exitFullscreen === "function") {
+    await document.exitFullscreen();
+    return true;
+  }
+  if (typeof document.webkitExitFullscreen === "function") {
+    document.webkitExitFullscreen();
+    return true;
+  }
+  return false;
+}
+
+function notifyParent(message) {
+  if (!isEmbedded) return;
+  try {
+    window.parent.postMessage(message, window.location.origin);
+  } catch {}
+}
+
+function revealFsToolbar() {
+  if (!playingFullscreen && !getFullscreenElement()) return;
+  document.body.classList.add("fs-controls-visible");
+  if (fsHideTimer) clearTimeout(fsHideTimer);
+  fsHideTimer = setTimeout(() => {
+    if (!elements.fsToolbar?.matches(":hover")) {
+      document.body.classList.remove("fs-controls-visible");
+    }
+  }, 2400);
+}
+
+function updateFullscreenButtons() {
+  const nativeFs = Boolean(getFullscreenElement()) || parentFullscreenActive;
+  if (elements.fsNativeButton) {
+    elements.fsNativeButton.textContent = nativeFs ? "Windowed" : "\u26F6 Fullscreen";
+  }
+  if (elements.fsAspectButton && elements.aspectSelect) {
+    const val = elements.aspectSelect.value;
+    elements.fsAspectButton.textContent = val === "fill" ? "Fill" : val;
+  }
+}
+
+async function enterGameFullscreen({ requestNative = true, silent = false } = {}) {
+  playingFullscreen = true;
+  document.body.classList.add("playing-fullscreen");
+  updateFullscreenButtons();
+  revealFsToolbar();
+
+  if (isEmbedded) {
+    notifyParent({ type: "gamecube:fullscreen", active: true, requestNative });
+    return;
+  }
+
+  if (requestNative && !getFullscreenElement()) {
+    try {
+      await requestElementFullscreen(elements.dropZone);
+    } catch (error) {
+      if (!silent) {
+        console.warn("[fullscreen] native fullscreen deferred; viewport fullscreen active:", error);
+      }
+    }
+  }
+  updateFullscreenButtons();
+}
+
+async function exitGameFullscreen() {
+  playingFullscreen = false;
+  document.body.classList.remove("playing-fullscreen", "fs-controls-visible");
+  if (fsHideTimer) {
+    clearTimeout(fsHideTimer);
+    fsHideTimer = null;
+  }
+
+  if (isEmbedded) {
+    parentFullscreenActive = false;
+    notifyParent({ type: "gamecube:fullscreen", active: false });
+  }
+
+  if (getFullscreenElement()) {
+    try {
+      await exitDocumentFullscreen();
+    } catch {}
+  }
+  updateFullscreenButtons();
+}
+
+async function toggleGameFullscreen() {
+  if (playingFullscreen || getFullscreenElement()) {
+    await exitGameFullscreen();
+  } else {
+    await enterGameFullscreen({ requestNative: true, silent: false });
+  }
+}
+
+function cycleAspectRatio() {
+  const select = elements.aspectSelect;
+  if (!select) return;
+  const order = ["4:3", "16:9", "fill"];
+  const idx = order.indexOf(select.value);
+  select.value = order[(idx + 1) % order.length];
+  select.dispatchEvent(new Event("change"));
+  updateFullscreenButtons();
+}
+
+function wireFullscreenToolbar() {
+  elements.fsPauseButton?.addEventListener("click", () => elements.runButton?.click());
+  elements.fsMuteButton?.addEventListener("click", () => elements.muteButton?.click());
+  elements.fsAspectButton?.addEventListener("click", cycleAspectRatio);
+  elements.fsNativeButton?.addEventListener("click", async () => {
+    if (isEmbedded) {
+      notifyParent({ type: "gamecube:toggle-native-fullscreen" });
+      return;
+    }
+    if (getFullscreenElement()) {
+      try { await exitDocumentFullscreen(); } catch {}
+    } else {
+      try { await requestElementFullscreen(elements.dropZone); } catch {}
+    }
+    updateFullscreenButtons();
+  });
+  elements.fsExitButton?.addEventListener("click", exitGameFullscreen);
+
+  const onPointerMove = () => revealFsToolbar();
+  document.addEventListener("mousemove", onPointerMove, { passive: true });
+  document.addEventListener("touchstart", onPointerMove, { passive: true });
+
+  const onFsChange = () => {
+    const active = Boolean(getFullscreenElement());
+    if (!active && !isEmbedded && playingFullscreen) {
+      playingFullscreen = false;
+      document.body.classList.remove("playing-fullscreen", "fs-controls-visible");
+    }
+    updateFullscreenButtons();
+  };
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && playingFullscreen && !getFullscreenElement()) {
+      event.preventDefault();
+      exitGameFullscreen();
+    }
+  });
+}
+
+function wireParentBridge() {
+  if (!isEmbedded) return;
+  window.addEventListener("message", async (event) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || typeof data !== "object") return;
+
+    if (data.type === "gamecube:mount-file" && data.file instanceof File) {
+      await mountFile(data.file, { autoFullscreen: data.autoFullscreen !== false });
+    } else if (data.type === "gamecube:fullscreen-sync") {
+      parentFullscreenActive = Boolean(data.nativeActive);
+      if (data.active) {
+        playingFullscreen = true;
+        document.body.classList.add("playing-fullscreen");
+        revealFsToolbar();
+      } else {
+        playingFullscreen = false;
+        document.body.classList.remove("playing-fullscreen", "fs-controls-visible");
+      }
+      updateFullscreenButtons();
+    } else if (data.type === "gamecube:toggle-pause") {
+      elements.runButton?.click();
+    } else if (data.type === "gamecube:toggle-mute") {
+      elements.muteButton?.click();
+    } else if (data.type === "gamecube:cycle-aspect") {
+      cycleAspectRatio();
+    } else if (data.type === "gamecube:toggle-panel") {
+      elements.panelToggle?.click();
+    }
+  });
 }
 
 function wireSettings() {
@@ -477,10 +692,12 @@ function wireSettings() {
 
 function wireDiagnostics() {
   let debugOpen = false;
-  let osdVisible = true;
+  let osdVisible = URL_PARAMS.get("fps") === "1";
   try {
     debugOpen = localStorage.getItem(DEBUG_PREF_KEY) === "1";
-    osdVisible = localStorage.getItem(OSD_PREF_KEY) !== "0";
+    const savedOsd = localStorage.getItem(OSD_PREF_KEY);
+    if (savedOsd === "1") osdVisible = true;
+    else if (savedOsd === "0") osdVisible = false;
   } catch {}
 
   setDebugOpen(debugOpen);
@@ -559,7 +776,7 @@ function setAutoScreenshotEnabled(enabled) {
     clearInterval(state.timer);
     state.timer = null;
   }
-  if (!enabled) return;
+  if (!enabled || URL_PARAMS.get("autoshot") !== "1") return;
   state.count = 0;
   state.timer = setInterval(captureCanvasSnapshot, 3000);
 }
@@ -640,8 +857,13 @@ function wirePanelToggle() {
     toggle.setAttribute("aria-label", open ? "Hide side panel" : "Show side panel");
     toggle.classList.toggle("active", open);
   };
-  let open = true;
-  try { open = localStorage.getItem("wasmDolphinPanelOpen") !== "0"; } catch {}
+  let open = !isEmbedded;
+  try {
+    const savedPanel = localStorage.getItem("wasmDolphinPanelOpen");
+    if (!isEmbedded && savedPanel !== null) {
+      open = savedPanel !== "0";
+    }
+  } catch {}
   apply(open);
   toggle.addEventListener("click", () => {
     open = !open;
@@ -685,10 +907,15 @@ function wireAspectSelect() {
   const select = elements.aspectSelect;
   if (!select) return;
   const apply = (value) => {
-    const [w, h] = String(value).split(":");
     const root = document.documentElement;
-    root.style.setProperty("--aspect-w", String(Number(w) || 4));
-    root.style.setProperty("--aspect-h", String(Number(h) || 3));
+    const isFill = value === "fill";
+    root.classList.toggle("aspect-fill", isFill);
+    if (!isFill) {
+      const [w, h] = String(value).split(":");
+      root.style.setProperty("--aspect-w", String(Number(w) || 4));
+      root.style.setProperty("--aspect-h", String(Number(h) || 3));
+    }
+    updateFullscreenButtons();
   };
   let saved = null;
   try { saved = localStorage.getItem("wasmDolphinAspect"); } catch {}
@@ -713,8 +940,10 @@ function wireScreenFit() {
   if (!set || !viewport) return;
 
   let lastChrome = -1;
+  let rafId = 0;
   const measure = () => {
-    if (document.fullscreenElement) return;  // fullscreen has its own rule
+    rafId = 0;
+    if (document.fullscreenElement || playingFullscreen) return;  // fullscreen has its own rule
     const setBox = set.getBoundingClientRect();
     const vpBox = viewport.getBoundingClientRect();
     // Everything above the console, plus the console's own non-picture parts,
@@ -729,12 +958,15 @@ function wireScreenFit() {
     lastChrome = chrome;
     document.documentElement.style.setProperty("--crt-chrome", `${chrome}px`);
   };
+  const scheduleMeasure = () => {
+    if (!rafId) rafId = requestAnimationFrame(measure);
+  };
 
   measure();
-  window.addEventListener("resize", measure, { passive: true });
-  document.addEventListener("fullscreenchange", measure);
+  window.addEventListener("resize", scheduleMeasure, { passive: true });
+  document.addEventListener("fullscreenchange", scheduleMeasure);
   // The panel toggle and aspect changes both reflow the console.
-  if (window.ResizeObserver) new ResizeObserver(measure).observe(set);
+  if (window.ResizeObserver) new ResizeObserver(scheduleMeasure).observe(set);
 }
 
 async function restoreSelectedGame() {
@@ -899,8 +1131,22 @@ async function applyGameProfile(file) {
   }
 }
 
-async function mountFile(file) {
+async function mountFile(file, { autoFullscreen = autoFullscreenEnabled } = {}) {
+  if (mountInFlight) return;
+  mountInFlight = true;
+  const hadGame = Boolean(host.game?.mounted);
+  document.body.classList.add("game-loading");
+  if (elements.idleOverlay) {
+    const titleEl = elements.idleOverlay.querySelector(".idle-title");
+    const subEl = elements.idleOverlay.querySelector(".idle-sub");
+    if (titleEl) titleEl.textContent = `Loading ${file.name}…`;
+    if (subEl) subEl.textContent = "Starting the GameCube emulator core…";
+  }
   try {
+    setStatus(`Loading ${file.name}…`);
+    if (autoFullscreen) {
+      await enterGameFullscreen({ requestNative: true, silent: true });
+    }
     await applyGameProfile(file);
     const game = await host.mountFile(file);
     // Auto-unmute on disc boot. AudioController defaults to muted because
@@ -914,10 +1160,33 @@ async function mountFile(file) {
                         audio.label(), "Mute or unmute audio");
     }
     host.setAudioMuted(audio.muted);
+    document.body.classList.add("game-loaded");
+    if (elements.fsGameName) {
+      elements.fsGameName.textContent = game.name || file.name;
+    }
     syncGameInfo(game);
     host.start();
+    notifyParent({
+      type: "gamecube:game-loaded",
+      title: game.name || file.name,
+      gameId: game.gameId || ""
+    });
+    window.focus();
   } catch (error) {
+    if (!hadGame && playingFullscreen) {
+      await exitGameFullscreen();
+    }
+    if (elements.idleOverlay) {
+      const titleEl = elements.idleOverlay.querySelector(".idle-title");
+      const subEl = elements.idleOverlay.querySelector(".idle-sub");
+      if (titleEl) titleEl.textContent = "Insert a GameCube Disc";
+      if (subEl) subEl.textContent = "Select or drop an .iso, .gcm, .rvz, or .ciso file. Plays fullscreen automatically.";
+    }
     setStatus(error.message, "error");
+    notifyParent({ type: "gamecube:error", message: error.message });
+  } finally {
+    document.body.classList.remove("game-loading");
+    mountInFlight = false;
   }
 }
 

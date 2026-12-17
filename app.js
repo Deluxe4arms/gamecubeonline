@@ -1,6 +1,15 @@
 const fileInput = document.querySelector('#game-file');
 const fileStatus = document.querySelector('#file-status');
 const playerWarning = document.querySelector('#player-warning');
+const playerStage = document.querySelector('#player-stage');
+const playerPlaceholder = document.querySelector('#player-placeholder');
+const emulatorFrame = document.querySelector('#emulator-frame');
+const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
+
+let emulatorReady = false;
+let emulatorMounted = false;
+let pendingFile = null;
+let siteFullscreenActive = false;
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
@@ -27,23 +36,234 @@ async function saveSelectedGame(file) {
   db.close();
 }
 
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+async function requestElementFullscreen(element) {
+  if (!element) return false;
+  if (typeof element.requestFullscreen === 'function') {
+    await element.requestFullscreen();
+    return true;
+  }
+  if (typeof element.webkitRequestFullscreen === 'function') {
+    element.webkitRequestFullscreen();
+    return true;
+  }
+  return false;
+}
+
+async function exitDocumentFullscreen() {
+  if (typeof document.exitFullscreen === 'function') {
+    await document.exitFullscreen();
+    return true;
+  }
+  if (typeof document.webkitExitFullscreen === 'function') {
+    document.webkitExitFullscreen();
+    return true;
+  }
+  return false;
+}
+
+function postToEmulator(message) {
+  if (!emulatorFrame || !emulatorFrame.contentWindow) return;
+  try {
+    emulatorFrame.contentWindow.postMessage(message, window.location.origin);
+  } catch {}
+}
+
+function syncEmulatorFullscreen() {
+  const nativeActive = getFullscreenElement() === playerStage;
+  postToEmulator({
+    type: 'gamecube:fullscreen-sync',
+    active: siteFullscreenActive || nativeActive,
+    nativeActive
+  });
+}
+
+async function enterSiteFullscreen({ requestNative = true } = {}) {
+  if (!playerStage) return;
+  siteFullscreenActive = true;
+  playerStage.classList.add('is-fullscreen');
+  document.body.classList.add('emulator-fullscreen');
+
+  if (requestNative && getFullscreenElement() !== playerStage) {
+    try {
+      await requestElementFullscreen(playerStage);
+    } catch {
+      // Viewport fullscreen remains active even if native fullscreen requires a fresh gesture.
+    }
+  }
+
+  syncEmulatorFullscreen();
+  emulatorFrame?.focus();
+}
+
+async function exitSiteFullscreen() {
+  siteFullscreenActive = false;
+  playerStage?.classList.remove('is-fullscreen');
+  document.body.classList.remove('emulator-fullscreen');
+
+  if (getFullscreenElement() === playerStage) {
+    try {
+      await exitDocumentFullscreen();
+    } catch {}
+  }
+
+  syncEmulatorFullscreen();
+}
+
+function ensureEmulatorLoaded() {
+  if (!emulatorFrame) return;
+  playerStage?.classList.add('is-active');
+  if (playerPlaceholder) playerPlaceholder.hidden = true;
+  emulatorFrame.hidden = false;
+
+  if (!emulatorFrame.getAttribute('src')) {
+    emulatorReady = false;
+    emulatorFrame.setAttribute('src', 'player/?embed=1');
+  }
+}
+
+function mountFileInEmbeddedEmulator(file) {
+  if (!file) return;
+  const size = file.size >= 1024 ** 3
+    ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
+    : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
+
+  if (fileStatus) {
+    fileStatus.textContent = `SELECTED: ${file.name} · ${size} · LOCAL FILE ONLY`;
+    fileStatus.classList.add('selected');
+  }
+  if (playerWarning) {
+    playerWarning.textContent = `Launching ${file.name} in fullscreen…`;
+  }
+
+  ensureEmulatorLoaded();
+  enterSiteFullscreen({ requestNative: true });
+
+  if (emulatorReady) {
+    postToEmulator({
+      type: 'gamecube:mount-file',
+      file,
+      autoFullscreen: true
+    });
+  } else {
+    pendingFile = file;
+  }
+
+  // Best-effort background save for users who open the standalone player later.
+  saveSelectedGame(file).catch(() => {});
+}
+
 if (fileInput) {
   fileInput.addEventListener('change', () => {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
-    const size = file.size >= 1024 ** 3
-      ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
-      : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
-    fileStatus.textContent = `SELECTED: ${file.name} · ${size} · LOCAL FILE ONLY`;
-    fileStatus.classList.add('selected');
-    playerWarning.textContent = 'Saving your game locally for the emulator…';
-    saveSelectedGame(file).then(() => {
-      playerWarning.textContent = 'Game ready. Open the emulator player to start.';
-    }).catch(() => {
-      playerWarning.textContent = 'The browser could not store the file. Open the emulator and select it again.';
-    });
+    mountFileInEmbeddedEmulator(file);
   });
 }
+
+if (playerStage) {
+  for (const eventName of ['dragenter', 'dragover']) {
+    playerStage.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      playerStage.classList.add('dragging');
+    });
+  }
+  for (const eventName of ['dragleave', 'drop']) {
+    playerStage.addEventListener(eventName, () => {
+      playerStage.classList.remove('dragging');
+    });
+  }
+  playerStage.addEventListener('drop', (event) => {
+    event.preventDefault();
+    const file = event.dataTransfer?.files && event.dataTransfer.files[0];
+    if (file) {
+      mountFileInEmbeddedEmulator(file);
+    }
+  });
+}
+
+if (launchFullscreenBtn) {
+  launchFullscreenBtn.addEventListener('click', () => {
+    if (emulatorMounted || (emulatorFrame && !emulatorFrame.hidden)) {
+      enterSiteFullscreen({ requestNative: true });
+      return;
+    }
+    if (fileInput) {
+      fileInput.click();
+    } else {
+      ensureEmulatorLoaded();
+      enterSiteFullscreen({ requestNative: true });
+    }
+  });
+}
+
+window.addEventListener('message', async (event) => {
+  if (event.origin !== window.location.origin) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'gamecube:ready') {
+    emulatorReady = true;
+    syncEmulatorFullscreen();
+    if (pendingFile) {
+      const fileToMount = pendingFile;
+      pendingFile = null;
+      postToEmulator({
+        type: 'gamecube:mount-file',
+        file: fileToMount,
+        autoFullscreen: true
+      });
+    }
+  } else if (data.type === 'gamecube:fullscreen') {
+    if (data.active) {
+      await enterSiteFullscreen({ requestNative: data.requestNative !== false });
+    } else {
+      await exitSiteFullscreen();
+    }
+  } else if (data.type === 'gamecube:toggle-native-fullscreen') {
+    if (getFullscreenElement() === playerStage) {
+      try { await exitDocumentFullscreen(); } catch {}
+    } else {
+      await enterSiteFullscreen({ requestNative: true });
+    }
+    syncEmulatorFullscreen();
+  } else if (data.type === 'gamecube:game-loaded') {
+    emulatorMounted = true;
+    if (playerWarning) {
+      playerWarning.textContent = `Playing ${data.title || 'GameCube game'}. Press Esc anytime to exit fullscreen.`;
+    }
+    if (launchFullscreenBtn) {
+      launchFullscreenBtn.innerHTML = 'RESUME FULLSCREEN <b>⛶</b>';
+    }
+    emulatorFrame?.focus();
+  } else if (data.type === 'gamecube:error') {
+    if (playerWarning) {
+      playerWarning.textContent = `Emulator error: ${data.message || 'Could not load disc image.'}`;
+    }
+  }
+});
+
+const onSiteFullscreenChange = () => {
+  const nativeActive = getFullscreenElement() === playerStage;
+  if (!nativeActive && siteFullscreenActive) {
+    siteFullscreenActive = false;
+    playerStage?.classList.remove('is-fullscreen');
+    document.body.classList.remove('emulator-fullscreen');
+  }
+  syncEmulatorFullscreen();
+};
+document.addEventListener('fullscreenchange', onSiteFullscreenChange);
+document.addEventListener('webkitfullscreenchange', onSiteFullscreenChange);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && siteFullscreenActive && !getFullscreenElement()) {
+    event.preventDefault();
+    exitSiteFullscreen();
+  }
+});
 
 function setCheck(name, label, state) {
   const row = document.querySelector(`[data-check="${name}"] strong`);
