@@ -84,8 +84,6 @@ let webgpuHardwareAvailable = null;
 let saveNoticeUntil = 0;
 let pendingFlushWaiters = new Map();
 let flushReqSeq = 0;
-let fifoAutoRecoverInFlight = false;
-let lastFifoRecoveredKey = '';
 let screenWakeLock = null;
 let keepAwakeVideo = null;
 let keepAwakeTimer = null;
@@ -414,10 +412,6 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   lastSelectedFile = file;
   lastDemoUrl = null;
   pendingDemoUrl = null;
-  if (!forceReload) {
-    fifoAutoRecoverInFlight = false;
-    lastFifoRecoveredKey = '';
-  }
   const size = file.size >= 1024 ** 3
     ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
@@ -694,29 +688,12 @@ window.addEventListener('message', async (event) => {
     }
   } else if (data.type === 'gamecube:error') {
     const msg = data.message || 'Could not load disc image.';
-    if (/GFX FIFO|Unknown Opcode/i.test(msg) && cpuModeSelect && (lastSelectedFile || lastDemoUrl) && !fifoAutoRecoverInFlight) {
-      const curCpu = cpuModeSelect.value;
-      const nextCpu = curCpu === '6' ? '6_single' : (curCpu === '6_single' || curCpu === '5') ? '5_single' : null;
-      const recoveryKey = `${lastSelectedFile?.name || lastDemoUrl?.url || ''}|${curCpu}->${nextCpu}`;
-      if (nextCpu && lastFifoRecoveredKey !== recoveryKey) {
-        fifoAutoRecoverInFlight = true;
-        lastFifoRecoveredKey = recoveryKey;
-        cpuModeSelect.value = nextCpu;
-        const nextLabel = cpuModeSelect.selectedOptions?.[0]?.textContent || nextCpu;
-        if (playerWarning) {
-          saveNoticeUntil = Date.now() + 12000;
-          playerWarning.textContent = `GFX FIFO desync detected — automatically switching to ${nextLabel} and rebooting…`;
-        }
-        setTimeout(async () => {
-          await reloadEmulatorWithCurrentSettings();
-          fifoAutoRecoverInFlight = false;
-        }, 300);
-        return;
-      }
-    }
     if (playerWarning) {
       saveNoticeUntil = Date.now() + 12000;
-      playerWarning.textContent = `Emulator error: ${msg}`;
+      const tip = /GFX FIFO|Unknown Opcode/i.test(msg)
+        ? ' — If the game freezes, switch CPU ENGINE to "WASM Compiler · Accurate FIFO" or "Cached Interpreter · Single Core".'
+        : '';
+      playerWarning.textContent = `Emulator notice: ${msg}${tip}`;
     }
   }
 });
