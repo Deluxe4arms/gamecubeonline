@@ -317,11 +317,8 @@ function getEmulatorSrc() {
   // - Bit 128 is ALWAYS on (accurate 32-byte FIFO hand-over instead of 256-byte batching)
   //   to prevent GFX FIFO Unknown Opcode desyncs across 2x/3x/4x and iPadOS/desktop.
   // - iPadOS/iOS WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 384 MiB heap.
-  // - Accurate FIFO Single-Core mode (6_single) also sets bits 32 (no region compiler) + 64 (no EABI shortcuts).
-  let jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
-  if (cpuSel === '6_single') {
-    jitoff |= (32 | 64);
-  }
+  // Keeping region compiler & EABI shortcuts enabled in 6_single preserves fast speed in Single Core.
+  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
   if (IS_IPAD_OR_IOS) {
     q.set('mem', '384');

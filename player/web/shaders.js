@@ -314,24 +314,72 @@ fn calcLight(index: u32, attnfunc: u32, diffusefunc: u32, pos: vec3f, normal: ve
 fn idot3(x: vec3i, y: vec3i) -> i32 { let t = x * y; return t.x + t.y + t.z; }
 fn idot4(x: vec4i, y: vec4i) -> i32 { let t = x * y; return t.x + t.y + t.z + t.w; }
 
-// uv is in 1/128 texel units of the texture bound to this texture map.
-fn sampleTexture(texmap: u32, uv: vec2i, ddx: vec2f, ddy: vec2f) -> vec4i {
-  let size = vec2f(ps.texdims[texmap].xy * 128);
+// Dolphin-style Manual Texture Sampling for single-level textures (fixes vertical dotted
+// seam lines on EA/SSX 3 FMVs and tiled 2D strips at 2x/3x/4x upscaled resolutions).
+fn wrapTexel(coord: i32, size: i32, mode: u32) -> i32 {
+  if (size <= 1) { return 0; }
+  if (mode == 0u) { return clamp(coord, 0, size - 1); }
+  if (mode == 1u) {
+    let m = coord % size;
+    return select(m, m + size, m < 0);
+  }
+  if (mode == 2u) {
+    let p = size * 2;
+    var m = coord % p;
+    if (m < 0) { m += p; }
+    return select(p - 1 - m, m, m < size);
+  }
+  return clamp(coord, 0, size - 1);
+}
+
+fn sampleTexManual(t: texture_2d<f32>, s: sampler, uv: vec2i, ddx: vec2f, ddy: vec2f, texDims: vec2i, tm0: u32) -> vec4f {
+  let gpuDims = vec2i(textureDimensions(t, 0));
+  if (textureNumLevels(t) == 1u && gpuDims.x == texDims.x && gpuDims.y == texDims.y && gpuDims.x > 0 && gpuDims.y > 0) {
+    let wrapU = (tm0 >> 3u) & 3u;
+    let wrapV = (tm0 >> 5u) & 3u;
+    let isMag = max(dot(ddx, ddx), dot(ddy, ddy)) <= 16384.0;
+    let useLinear = select((tm0 & 1u) != 0u, (tm0 & 2u) != 0u, isMag);
+    if (!useLinear) {
+      let ti = uv >> vec2u(7u);
+      let cx = wrapTexel(ti.x, gpuDims.x, wrapU);
+      let cy = wrapTexel(ti.y, gpuDims.y, wrapV);
+      return textureLoad(t, vec2i(cx, cy), 0);
+    }
+    let adj = uv - vec2i(64);
+    let t0 = adj >> vec2u(7u);
+    let f = vec2f(adj & vec2i(127)) / 128.0;
+    let x0 = wrapTexel(t0.x, gpuDims.x, wrapU);
+    let x1 = wrapTexel(t0.x + 1, gpuDims.x, wrapU);
+    let y0 = wrapTexel(t0.y, gpuDims.y, wrapV);
+    let y1 = wrapTexel(t0.y + 1, gpuDims.y, wrapV);
+    let c00 = textureLoad(t, vec2i(x0, y0), 0);
+    let c10 = textureLoad(t, vec2i(x1, y0), 0);
+    let c01 = textureLoad(t, vec2i(x0, y1), 0);
+    let c11 = textureLoad(t, vec2i(x1, y1), 0);
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+  }
+  let size = vec2f(texDims * 128);
   let c = vec2f(uv) / size;
-  let tm0 = ps.pack2[texmap].z;
   let lodscale = exp2(f32(extractBits(i32(tm0), 8u, 16u)) / 256.0);
   let gx = ddx / size * lodscale;
   let gy = ddy / size * lodscale;
+  return textureSampleGrad(t, s, c, gx, gy);
+}
+
+// uv is in 1/128 texel units of the texture bound to this texture map.
+fn sampleTexture(texmap: u32, uv: vec2i, ddx: vec2f, ddy: vec2f) -> vec4i {
+  let texDims = ps.texdims[texmap].xy;
+  let tm0 = ps.pack2[texmap].z;
   var col: vec4f;
   switch texmap {
-    case 0u { col = textureSampleGrad(tex0, samp0, c, gx, gy); }
-    case 1u { col = textureSampleGrad(tex1, samp1, c, gx, gy); }
-    case 2u { col = textureSampleGrad(tex2, samp2, c, gx, gy); }
-    case 3u { col = textureSampleGrad(tex3, samp3, c, gx, gy); }
-    case 4u { col = textureSampleGrad(tex4, samp4, c, gx, gy); }
-    case 5u { col = textureSampleGrad(tex5, samp5, c, gx, gy); }
-    case 6u { col = textureSampleGrad(tex6, samp6, c, gx, gy); }
-    default { col = textureSampleGrad(tex7, samp7, c, gx, gy); }
+    case 0u { col = sampleTexManual(tex0, samp0, uv, ddx, ddy, texDims, tm0); }
+    case 1u { col = sampleTexManual(tex1, samp1, uv, ddx, ddy, texDims, tm0); }
+    case 2u { col = sampleTexManual(tex2, samp2, uv, ddx, ddy, texDims, tm0); }
+    case 3u { col = sampleTexManual(tex3, samp3, uv, ddx, ddy, texDims, tm0); }
+    case 4u { col = sampleTexManual(tex4, samp4, uv, ddx, ddy, texDims, tm0); }
+    case 5u { col = sampleTexManual(tex5, samp5, uv, ddx, ddy, texDims, tm0); }
+    case 6u { col = sampleTexManual(tex6, samp6, uv, ddx, ddy, texDims, tm0); }
+    default { col = sampleTexManual(tex7, samp7, uv, ddx, ddy, texDims, tm0); }
   }
   return vec4i(round(col * 255.0));
 }
