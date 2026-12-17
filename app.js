@@ -8,6 +8,7 @@ const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
+  wgpu_efb: 'embed=1&video=wgpu&presenter=webgpu&efbdiag=1&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
   wgpu: 'embed=1&video=wgpu&presenter=webgpu&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
   ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0',
   compat: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
@@ -15,7 +16,7 @@ const VIDEO_MODE_PARAMS = {
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = navigator.gpu ? 'wgpu' : 'compat';
+  videoModeSelect.value = navigator.gpu ? 'wgpu_efb' : 'compat';
 }
 
 let emulatorReady = false;
@@ -129,8 +130,8 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const mode = videoModeSelect?.value || (navigator.gpu ? 'wgpu' : 'compat');
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.wgpu;
+  const mode = videoModeSelect?.value || (navigator.gpu ? 'wgpu_efb' : 'compat');
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.wgpu_efb;
   return `player/?${query}`;
 }
 
@@ -308,7 +309,7 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['wgpu', 'ogl', 'compat', 'default'];
+      const order = ['wgpu_efb', 'wgpu', 'ogl', 'compat', 'default'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {

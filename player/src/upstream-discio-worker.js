@@ -10392,7 +10392,48 @@ function drainWebGpuCmdRing(source = "presentation") {
       // present time instead was confounded by encoder batching: several
       // frames can share one encoder, so the EFB read executed after a later
       // frame's clear and came back all zeros.
-      if (DIAG_EFB_TO_CANVAS && endedFramebufferId !== 0 &&
+      // Capture a flicker-free GPU snapshot of the EFB right after any pass
+      // that actually drew into it. Games that present from RAM-based XFB hit
+      // WebGPU's stubbed CopyEFB-to-RAM path and display solid green; blitting
+      // this snapshot on SUBMIT_PRESENT bypasses the green XFB without flicker
+      // from subsequent EFB clears.
+      if (DIAG_EFB_TO_CANVAS === 1 && endedFramebufferId === (self._wgEfbColorId || -1) &&
+          (pd.draw + pd.drawIdx) > 0) {
+        const efb = webGpuObjects.textures.get(endedFramebufferId);
+        if (efb && efb.tex && efb.tex.width > 0 && efb.tex.height > 0) {
+          try {
+            const w = efb.tex.width;
+            const h = efb.tex.height;
+            const fmt = efb.format || efb.tex.format || "rgba8unorm";
+            if (!self._wgEfbSnapshotTex ||
+                self._wgEfbSnapshotW !== w ||
+                self._wgEfbSnapshotH !== h ||
+                self._wgEfbSnapshotFmt !== fmt) {
+              try { self._wgEfbSnapshotTex?.destroy?.(); } catch {}
+              self._wgEfbSnapshotTex = dev.createTexture({
+                label: "efb-direct-snapshot",
+                size: [w, h, 1],
+                format: fmt,
+                usage: 0x02 | 0x04 // COPY_DST | TEXTURE_BINDING
+              });
+              self._wgEfbSnapshotW = w;
+              self._wgEfbSnapshotH = h;
+              self._wgEfbSnapshotFmt = fmt;
+            }
+            ensureEnc().copyTextureToTexture(
+              { texture: efb.tex, origin: [0, 0, 0] },
+              { texture: self._wgEfbSnapshotTex, origin: [0, 0, 0] },
+              [w, h, 1]
+            );
+          } catch (e) {
+            if (!self._wgEfbSnapErr) {
+              self._wgEfbSnapErr = true;
+              console.warn("[webgpu-efb-snap] copy failed:", e?.message || e);
+            }
+          }
+        }
+      }
+      if (DIAG_EFB_TO_CANVAS && wgpuDeepReplayDiagnostics && endedFramebufferId !== 0 &&
           endedFramebufferId !== (self._wgEfbColorId || -1)) {
         const dst = webGpuObjects.textures.get(endedFramebufferId);
         if (dst && dst.tex && dst.tex.width === 608 && dst.tex.height === 456) {
@@ -12657,18 +12698,20 @@ function drainWebGpuCmdRing(source = "presentation") {
           const _diagSrcId = DIAG_EFB_TO_CANVAS === 2
             ? (wgpuLastBackbufferSourceTextureId || 0)
             : (self._wgEfbColorId || 0);
-          if (DIAG_EFB_TO_CANVAS && _diagSrcId) {
-            const efb = webGpuObjects.textures.get(_diagSrcId);
-            const bs = efb ? ensureBlitState() : null;
+          const _diagSnapTex = DIAG_EFB_TO_CANVAS === 1 ? (self._wgEfbSnapshotTex || null) : null;
+          if (DIAG_EFB_TO_CANVAS && (_diagSnapTex || _diagSrcId)) {
+            const efb = _diagSrcId ? webGpuObjects.textures.get(_diagSrcId) : null;
+            const srcTex = _diagSnapTex || efb?.tex || null;
+            const bs = srcTex ? ensureBlitState() : null;
             const dpipe = bs ? ensureBlitPipeline(renderGpu.format) : null;
-            if (efb && dpipe) {
+            if (srcTex && dpipe) {
               try {
                 ensureEnc();
                 const ubo = dev.createBuffer({ size: 16, usage: 0x40 | 0x8,
                                                mappedAtCreation: true });
                 new Float32Array(ubo.getMappedRange()).set([1, 1, 0, 0]);
                 ubo.unmap();
-                const ev = efb.tex.createView({ dimension: "2d-array",
+                const ev = srcTex.createView({ dimension: "2d-array",
                   baseArrayLayer: 0, arrayLayerCount: 1 });
                 const dbg = dev.createBindGroup({ layout: bs.bgl, entries: [
                   { binding: 0, resource: ev },

@@ -85,7 +85,8 @@
           <label class="mode-picker" for="video-mode">
             <span>VIDEO MODE</span>
             <select id="video-mode">
-              <option value="wgpu" selected>WebGPU Hardware GPU (Full Graphics)</option>
+              <option value="wgpu_efb" selected>WebGPU Direct EFB (Fix Green Screen)</option>
+              <option value="wgpu">WebGPU Standard XFB</option>
               <option value="ogl">OpenGL GPU (WebGL2)</option>
               <option value="compat">Safe Compatibility (Software)</option>
               <option value="default">Fast Software</option>
