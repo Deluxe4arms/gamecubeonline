@@ -301,13 +301,15 @@ async function exitSiteFullscreen() {
 function getEmulatorSrc() {
   const mode = videoModeSelect?.value || 'webgpu_2x';
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.webgpu_2x;
-  const cpu = cpuModeSelect?.value === '5' ? '5' : '6';
+  const cpuSel = cpuModeSelect?.value || '6';
+  const cpu = cpuSel.startsWith('5') ? '5' : '6';
+  const dual = cpuSel.endsWith('_single') ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
     renderer: cfg.renderer,
     ir: cfg.ir,
     cpu,
-    dual: cfg.dual
+    dual
   });
   // On iPadOS / iOS WebKit: disable WASM tail-call chaining (jitoff=2) so Safari's
   // built-in WASM engine accelerates translated PowerPC blocks without crashing, and
@@ -404,6 +406,12 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     if (playerWarning) playerWarning.textContent = msg;
     return;
   }
+  // Games known to hang on boot under Dual Core (e.g. SSX 3 / SSX Tricky): switch to
+  // Single Core automatically if the user hasn't already chosen a Single Core mode.
+  if (/\bssx\b/i.test(file.name) && cpuModeSelect && !cpuModeSelect.value.endsWith('_single')) {
+    cpuModeSelect.value = '5_single';
+    forceReload = true;
+  }
   lastSelectedFile = file;
   lastDemoUrl = null;
   pendingDemoUrl = null;
@@ -417,7 +425,11 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   }
   if (playerWarning) {
     const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
-    playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
+    if (/\.nkit\.iso$/i.test(file.name)) {
+      playerWarning.textContent = `Launching ${file.name} (${modeLabel})… Note: NKit ISOs often fail to boot in Dolphin — convert to standard .iso or .rvz if it hangs.`;
+    } else {
+      playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
+    }
   }
 
   ensureEmulatorLoaded(forceReload);
@@ -679,6 +691,7 @@ window.addEventListener('message', async (event) => {
     }
   } else if (data.type === 'gamecube:error') {
     if (playerWarning) {
+      saveNoticeUntil = Date.now() + 12000;
       playerWarning.textContent = `Emulator error: ${data.message || 'Could not load disc image.'}`;
     }
   }

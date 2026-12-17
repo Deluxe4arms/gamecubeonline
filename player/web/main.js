@@ -183,7 +183,13 @@ class Instance {
       return;
     }
     if (m.t === 'log') { if (!/^\s*$/.test(m.s)) log(`[${this.label}] ${m.s}`); }
-    else if (m.t === 'fatal') { log(`[${this.label}] FATAL ${m.s}`); $('info').textContent = 'The emulator core failed to start: ' + m.s; }
+    else if (m.t === 'fatal') {
+      log(`[${this.label}] FATAL ${m.s}`);
+      const msg = 'The emulator core failed to start: ' + m.s;
+      $('info').textContent = msg;
+      notice(msg);
+      window.gcwOnError?.(msg);
+    }
     else if (m.t === 'memory') {
       this.heap = m.buffer; this.shared = m.shared;
       this.u8 = new Uint8Array(m.buffer); this.u32 = new Uint32Array(m.buffer); this.i32 = new Int32Array(m.buffer); this.f32 = new Float32Array(m.buffer);
@@ -193,7 +199,11 @@ class Instance {
       if (m.kind === 'ready') { this.coreReady = true; this.maybeReady(); }
       else if (m.kind === 'title') this.title = m.text;
       else log(`[${this.label}] ${m.kind}: ${m.text}`);
-      if (m.kind === 'error' || m.kind === 'alert') $('info').textContent = m.text;
+      if (m.kind === 'error' || m.kind === 'alert') {
+        $('info').textContent = m.text;
+        notice(m.text);
+        window.gcwOnError?.(m.text);
+      }
     }
   }
   maybeReady() { if (this.heap && this.coreReady && !this.ready) { this.ready = true; this._res(); } }

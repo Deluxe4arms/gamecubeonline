@@ -114,10 +114,12 @@
             </select>
           </label>
           <label class="mode-picker" for="cpu-mode">
-            <span>CPU ENGINE (IPADOS / SAFARI)</span>
+            <span>CPU ENGINE (COMPATIBILITY)</span>
             <select id="cpu-mode">
               <option value="6" selected>WebAssembly Block Compiler (Fastest)</option>
-              <option value="5">WebAssembly Cached Interpreter (Safe Mode)</option>
+              <option value="6_single">WASM Compiler · Single Core (Fix Boot Hangs)</option>
+              <option value="5">WebAssembly Cached Interpreter (iPad Safe)</option>
+              <option value="5_single">Cached Interpreter · Single Core (Max Compat)</option>
             </select>
           </label>
           <div class="info-note">Powered by dynamic PowerPC-to-WebAssembly compilation + WebGPU WGSL shaders (WebKit &amp; iPadOS ready, no native JIT required), save states (F5/F7), and instant fullscreen.</div>

@@ -133,9 +133,12 @@ if (isEmbedded) {
   // Request persistent storage so the browser keeps in-game memory card saves and save states.
   navigator.storage?.persist?.().catch(() => {});
 
-  // Relay save notifications (in-game memory card & save states) to the parent page.
+  // Relay save notifications and Dolphin errors/alerts to the parent page.
   window.gcwOnSaveNotice = (message, kind) => {
     notifyParent({ type: 'gamecube:save-status', message, kind });
+  };
+  window.gcwOnError = (message) => {
+    notifyParent({ type: 'gamecube:error', message });
   };
 
   // Add Save, Load, Slot, and Aspect-Ratio controls to the fullscreen corner bar.
