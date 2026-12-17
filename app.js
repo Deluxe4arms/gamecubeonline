@@ -52,14 +52,13 @@ const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
-  webgpu_1x: 'embed=1&renderer=webgpu&ir=1&cpu=6&dual=1',
   webgpu_2x: 'embed=1&renderer=webgpu&ir=2&cpu=6&dual=1',
-  software: 'embed=1&renderer=software&cpu=6&dual=1',
-  safe: 'embed=1&renderer=software&cpu=5&dual=0'
+  webgpu_3x: 'embed=1&renderer=webgpu&ir=3&cpu=6&dual=1',
+  webgpu_4x: 'embed=1&renderer=webgpu&ir=4&cpu=6&dual=1'
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = navigator.gpu ? 'webgpu_1x' : 'software';
+  videoModeSelect.value = 'webgpu_2x';
 }
 
 let emulatorReady = false;
@@ -287,9 +286,8 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const fallbackMode = navigator.gpu ? 'webgpu_1x' : 'software';
-  const mode = videoModeSelect?.value || fallbackMode;
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[fallbackMode];
+  const mode = videoModeSelect?.value || 'webgpu_2x';
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.webgpu_2x;
   return `player/?${query}`;
 }
 
@@ -390,7 +388,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 1× Native';
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
     playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
@@ -579,7 +577,7 @@ window.addEventListener('message', async (event) => {
       if (webgpuHardwareAvailable === false) {
         playerWarning.textContent = 'WebGPU GPU adapter is off in this browser (falling back to slow software rendering). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan for full 60 FPS GameCube speed.';
       } else {
-        const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 1× Native';
+        const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
         playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
       }
     }
@@ -604,7 +602,7 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['webgpu_1x', 'webgpu_2x', 'software', 'safe'];
+      const order = ['webgpu_2x', 'webgpu_3x', 'webgpu_4x'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {
