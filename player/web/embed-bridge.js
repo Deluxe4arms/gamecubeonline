@@ -18,10 +18,42 @@ if (fsopt && !isEmbedded) {
   fsopt.checked = true;
 }
 
-// Keep the screen awake during gameplay (including standalone and gamepad sessions).
+// Keep the screen awake during gameplay for all visitors (Wake Lock + silent video fallback in standalone mode).
 let iframeWakeLock = null;
+let standaloneWakeVideo = null;
+const startStandaloneWakeVideo = () => {
+  if (isEmbedded || standaloneWakeVideo) {
+    standaloneWakeVideo?.play?.().catch(() => {});
+    return;
+  }
+  try {
+    const c = document.createElement('canvas');
+    c.width = 16; c.height = 16;
+    const ctx = c.getContext('2d');
+    let f = 0;
+    const paint = () => { if (ctx) { ctx.fillStyle = (f++ & 1) ? '#000001' : '#000000'; ctx.fillRect(0, 0, 16, 16); } };
+    paint();
+    if (typeof c.captureStream !== 'function') return;
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.loop = true; v.tabIndex = -1;
+    v.setAttribute('aria-hidden', 'true');
+    v.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1;';
+    v.srcObject = c.captureStream(1);
+    document.body.appendChild(v);
+    v.play().catch(() => {});
+    standaloneWakeVideo = v;
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && document.body.classList.contains('playing')) {
+        paint();
+        if (v.paused) v.play().catch(() => {});
+      }
+    }, 5000);
+  } catch {}
+};
 const keepScreenAwake = async () => {
-  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return;
+  if (!isEmbedded) startStandaloneWakeVideo();
+  if (!('wakeLock' in navigator)) return;
   if (iframeWakeLock && !iframeWakeLock.released) return;
   try {
     iframeWakeLock = await navigator.wakeLock.request('screen');

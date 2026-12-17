@@ -76,13 +76,83 @@ let saveNoticeUntil = 0;
 let pendingFlushWaiters = new Map();
 let flushReqSeq = 0;
 let screenWakeLock = null;
+let keepAwakeVideo = null;
+let keepAwakeTimer = null;
+let keepAwakeReacquireTimer = null;
 
 // Ask browser for persistent storage so in-game memory card saves & save states aren't evicted.
 navigator.storage?.persist?.().catch(() => {});
 
-// Keep the display awake while a game is running (especially important for gamepad play on Linux).
+// Universal keep-awake for all visitors & OSes:
+// 1) Screen Wake Lock API (modern Chrome/Edge/Safari/Firefox)
+// 2) Tiny 1x1 silent looping MediaStream <video> fallback (triggers OS media sleep-blocker on Linux/X11/Wayland/Windows/macOS)
+function startKeepAwakeVideo() {
+  if (keepAwakeVideo) {
+    keepAwakeVideo.play?.().catch(() => {});
+    return;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    let frame = 0;
+    const paint = () => {
+      if (!ctx) return;
+      ctx.fillStyle = (frame++ & 1) ? '#000001' : '#000000';
+      ctx.fillRect(0, 0, 16, 16);
+    };
+    paint();
+    if (typeof canvas.captureStream !== 'function') return;
+    const stream = canvas.captureStream(1);
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.loop = true;
+    video.setAttribute('aria-hidden', 'true');
+    video.tabIndex = -1;
+    video.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:0.001;pointer-events:none;z-index:-1;';
+    video.srcObject = stream;
+    document.body.appendChild(video);
+    video.play().catch(() => {});
+    keepAwakeVideo = video;
+    keepAwakeTimer = setInterval(() => {
+      if (emulatorMounted && document.visibilityState === 'visible') {
+        paint();
+        if (video.paused) video.play().catch(() => {});
+      }
+    }, 5000);
+  } catch {}
+}
+
+function stopKeepAwakeVideo() {
+  if (keepAwakeTimer) {
+    clearInterval(keepAwakeTimer);
+    keepAwakeTimer = null;
+  }
+  if (keepAwakeVideo) {
+    try {
+      const tracks = keepAwakeVideo.srcObject?.getTracks?.() || [];
+      tracks.forEach((t) => t.stop());
+      keepAwakeVideo.pause();
+      keepAwakeVideo.remove();
+    } catch {}
+    keepAwakeVideo = null;
+  }
+}
+
+// Keep the display awake while a game is running (works for everyone across Linux, Windows, macOS, mobile).
 async function requestScreenWakeLock() {
-  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (document.visibilityState !== 'visible') return;
+  startKeepAwakeVideo();
+  if (!keepAwakeReacquireTimer) {
+    keepAwakeReacquireTimer = setInterval(() => {
+      if (emulatorMounted && document.visibilityState === 'visible') {
+        requestScreenWakeLock();
+      }
+    }, 25000);
+  }
+  if (!('wakeLock' in navigator)) return;
   if (screenWakeLock && !screenWakeLock.released) return;
   try {
     screenWakeLock = await navigator.wakeLock.request('screen');
@@ -93,6 +163,11 @@ async function requestScreenWakeLock() {
 }
 
 function releaseScreenWakeLock() {
+  if (keepAwakeReacquireTimer) {
+    clearInterval(keepAwakeReacquireTimer);
+    keepAwakeReacquireTimer = null;
+  }
+  stopKeepAwakeVideo();
   if (!screenWakeLock) return;
   const lock = screenWakeLock;
   screenWakeLock = null;
