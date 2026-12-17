@@ -2457,6 +2457,13 @@ async function mountFile(file) {
     // Mount point may already exist.
   }
 
+  if (coreBoot.accepted) {
+    try {
+      api.stopCore?.();
+    } catch {}
+    coreBoot.accepted = false;
+  }
+
   if (mounted) {
     fs.unmount(WORKERFS_MOUNT_DIR);
     mounted = false;

@@ -145,7 +145,7 @@ if (isEmbedded) {
 let playingFullscreen = false;
 let parentFullscreenActive = false;
 let fsHideTimer = null;
-let mountInFlight = false;
+let activeMountId = 0;
 
 const keyboardPressed = new Set();
 let touchPressed = new Set();
@@ -535,7 +535,7 @@ function updateFullscreenButtons() {
   }
 }
 
-async function enterGameFullscreen({ requestNative = true, silent = false } = {}) {
+function enterGameFullscreen({ requestNative = true, silent = false } = {}) {
   playingFullscreen = true;
   document.body.classList.add("playing-fullscreen");
   updateFullscreenButtons();
@@ -547,15 +547,18 @@ async function enterGameFullscreen({ requestNative = true, silent = false } = {}
   }
 
   if (requestNative && !getFullscreenElement()) {
-    try {
-      await requestElementFullscreen(elements.dropZone);
-    } catch (error) {
-      if (!silent) {
-        console.warn("[fullscreen] native fullscreen deferred; viewport fullscreen active:", error);
-      }
-    }
+    // Never await requestFullscreen() on the mount critical path: some browsers
+    // and embedded webviews leave the Promise unresolved when invoked outside a
+    // fresh user gesture.
+    Promise.resolve()
+      .then(() => requestElementFullscreen(elements.dropZone))
+      .then(() => updateFullscreenButtons())
+      .catch((error) => {
+        if (!silent) {
+          console.warn("[fullscreen] native fullscreen deferred; viewport fullscreen active:", error);
+        }
+      });
   }
-  updateFullscreenButtons();
 }
 
 async function exitGameFullscreen() {
@@ -933,14 +936,21 @@ async function restoreSelectedGame() {
       request.onerror = () => reject(request.error);
     });
     const file = await new Promise((resolve, reject) => {
-      const transaction = db.transaction("selected-game", "readonly");
-      const request = transaction.objectStore("selected-game").get("current");
-      request.onsuccess = () => resolve(request.result);
+      const transaction = db.transaction("selected-game", "readwrite");
+      const store = transaction.objectStore("selected-game");
+      const request = store.get("current");
+      request.onsuccess = () => {
+        const result = request.result;
+        if (result !== undefined) {
+          store.delete("current");
+        }
+        resolve(result);
+      };
       request.onerror = () => reject(request.error);
     });
     db.close();
-    if (file instanceof File) {
-      await mountFile(file);
+    if (file instanceof File && !host.game?.mounted) {
+      await mountFile(file, { autoFullscreen: autoFullscreenEnabled, requestNative: false });
     }
   } catch (error) {
     setStatus(`Could not restore selected game: ${error.message}`, "error");
@@ -950,6 +960,19 @@ async function restoreSelectedGame() {
 function wireFileMounting() {
   elements.romInput.addEventListener("change", async (event) => {
     const [file] = event.target.files;
+    event.target.value = "";
+    if (file) {
+      await mountFile(file);
+    }
+  });
+
+  window.addEventListener("dragover", (event) => {
+    event.preventDefault();
+  });
+  window.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    if (elements.dropZone.contains(event.target)) return;
+    const [file] = event.dataTransfer?.files || [];
     if (file) {
       await mountFile(file);
     }
@@ -1076,15 +1099,23 @@ async function applyGameProfile(file) {
   }
   const profile = lookupGameProfile(gameId);
   if (!profile) return;
-  const backend = profile.renderer === "hardware" ? "WebGPU-Real" : "Software Renderer";
+  const canHardware = profile.renderer === "hardware" && Boolean(navigator.gpu);
+  const backend = canHardware ? "WebGPU-Real" : "Software Renderer";
   if (host.applyVideoBackend(backend)) {
-    setStatus(`${gameId}: ${profile.renderer} renderer (${profile.why})`);
+    setStatus(`${gameId}: ${canHardware ? "hardware" : "software"} renderer (${profile.why})`);
   }
 }
 
-async function mountFile(file, { autoFullscreen = autoFullscreenEnabled } = {}) {
-  if (mountInFlight) return;
-  mountInFlight = true;
+async function mountFile(file, { autoFullscreen = autoFullscreenEnabled, requestNative = true } = {}) {
+  if (!file) return;
+  if (/\.(zip|7z|rar)$/i.test(file.name)) {
+    const msg = `Extract ${file.name} first and load the .iso, .gcm, or .rvz disc image inside.`;
+    setStatus(msg, "error");
+    notifyParent({ type: "gamecube:error", message: msg });
+    return;
+  }
+
+  const mountId = ++activeMountId;
   const hadGame = Boolean(host.game?.mounted);
   document.body.classList.add("game-loading");
   if (elements.idleOverlay) {
@@ -1096,10 +1127,11 @@ async function mountFile(file, { autoFullscreen = autoFullscreenEnabled } = {}) 
   try {
     setStatus(`Loading ${file.name}…`);
     if (autoFullscreen) {
-      await enterGameFullscreen({ requestNative: true, silent: true });
+      enterGameFullscreen({ requestNative, silent: true });
     }
     await applyGameProfile(file);
     const game = await host.mountFile(file);
+    if (mountId !== activeMountId) return;
     // Auto-unmute on disc boot. AudioController defaults to muted because
     // the AudioContext can only be created after a user gesture; the disc
     // mount click is the user gesture, so unmute here so audio actually
@@ -1124,6 +1156,7 @@ async function mountFile(file, { autoFullscreen = autoFullscreenEnabled } = {}) 
     });
     window.focus();
   } catch (error) {
+    if (mountId !== activeMountId) return;
     if (!hadGame && playingFullscreen) {
       await exitGameFullscreen();
     }
@@ -1136,8 +1169,9 @@ async function mountFile(file, { autoFullscreen = autoFullscreenEnabled } = {}) 
     setStatus(error.message, "error");
     notifyParent({ type: "gamecube:error", message: error.message });
   } finally {
-    document.body.classList.remove("game-loading");
-    mountInFlight = false;
+    if (mountId === activeMountId) {
+      document.body.classList.remove("game-loading");
+    }
   }
 }
 

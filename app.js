@@ -81,18 +81,19 @@ function syncEmulatorFullscreen() {
   });
 }
 
-async function enterSiteFullscreen({ requestNative = true } = {}) {
+function enterSiteFullscreen({ requestNative = true } = {}) {
   if (!playerStage) return;
   siteFullscreenActive = true;
   playerStage.classList.add('is-fullscreen');
   document.body.classList.add('emulator-fullscreen');
 
   if (requestNative && getFullscreenElement() !== playerStage) {
-    try {
-      await requestElementFullscreen(playerStage);
-    } catch {
-      // Viewport fullscreen remains active even if native fullscreen requires a fresh gesture.
-    }
+    // Fire-and-forget so browsers/webviews that defer or leave requestFullscreen
+    // unresolved never block loading the game.
+    Promise.resolve()
+      .then(() => requestElementFullscreen(playerStage))
+      .then(() => syncEmulatorFullscreen())
+      .catch(() => {});
   }
 
   syncEmulatorFullscreen();
@@ -127,6 +128,12 @@ function ensureEmulatorLoaded() {
 
 function mountFileInEmbeddedEmulator(file) {
   if (!file) return;
+  if (/\.(zip|7z|rar)$/i.test(file.name)) {
+    const msg = `Extract ${file.name} first and select the .iso, .gcm, or .rvz disc image inside.`;
+    if (fileStatus) fileStatus.textContent = msg;
+    if (playerWarning) playerWarning.textContent = msg;
+    return;
+  }
   const size = file.size >= 1024 ** 3
     ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
@@ -151,14 +158,12 @@ function mountFileInEmbeddedEmulator(file) {
   } else {
     pendingFile = file;
   }
-
-  // Best-effort background save for users who open the standalone player later.
-  saveSelectedGame(file).catch(() => {});
 }
 
 if (fileInput) {
   fileInput.addEventListener('change', () => {
     const file = fileInput.files && fileInput.files[0];
+    fileInput.value = '';
     if (!file) return;
     mountFileInEmbeddedEmulator(file);
   });
