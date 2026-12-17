@@ -1,4 +1,4 @@
-# Mr. D — GameCube Arcade
+# Mr. Jerome Games GameCube Arcade
 
 A browser GameCube emulation arcade powered by `alishobeiri/gamecube-webgpu` (Dolphin + WebGPU). Visitors provide their own authorized GameCube disc images locally in the browser.
 
@@ -49,4 +49,4 @@ Select your own game image locally in the browser. The site does not upload, sto
 
 ## Emulator license and attribution
 
-The emulator is a separate project based on Dolphin and is licensed GPLv2-or-later. Its source, license, notices, and provenance materials are retained in `player/`; comply with applicable GPL source and notice requirements when distributing it or a combined derivative. Review the upstream project's current README and license before redistribution. Mr. D is an unofficial project and is not endorsed by Nintendo or the Dolphin Emulator Project.
+The emulator is a separate project based on Dolphin and is licensed GPLv2-or-later. Its source, license, notices, and provenance materials are retained in `player/`; comply with applicable GPL source and notice requirements when distributing it or a combined derivative. Review the upstream project's current README and license before redistribution. Mr. Jerome Games GameCube Arcade is an unofficial project and is not endorsed by Nintendo or the Dolphin Emulator Project.
