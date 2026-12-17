@@ -406,12 +406,6 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     if (playerWarning) playerWarning.textContent = msg;
     return;
   }
-  // Games known to hang on boot under Dual Core (e.g. SSX 3 / SSX Tricky): switch to
-  // Single Core automatically if the user hasn't already chosen a Single Core mode.
-  if (/\bssx\b/i.test(file.name) && cpuModeSelect && !cpuModeSelect.value.endsWith('_single')) {
-    cpuModeSelect.value = '5_single';
-    forceReload = true;
-  }
   lastSelectedFile = file;
   lastDemoUrl = null;
   pendingDemoUrl = null;
