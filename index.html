@@ -50,34 +50,47 @@
     <section class="play-section section-wrap" id="play">
       <div class="section-kicker">YOUR NEXT MISSION</div>
       <div class="section-title-row"><div><h2>READY TO <em>PLAY?</em></h2><p>Load your own GameCube disc image into the browser emulator.</p></div><span class="status-chip"><i></i> ARCADE LAUNCHER</span></div>
-      <div class="player-card">
-        <div class="player-screen" id="player-stage">
-          <div class="player-placeholder" id="player-placeholder">
-            <div class="screen-stars"></div>
-            <div class="screen-top"><span>LSW // GAMECUBE</span><span class="screen-live"><i></i> PLAYER BAY</span></div>
-            <div class="screen-center">
-              <div class="screen-emblem"><span>✦</span></div>
-              <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
-              <p>Select or drop a GameCube disc image to launch fullscreen right here.</p>
-              <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
-              <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.ciso,.wbfs,.wad,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
-              <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
+      <div class="player-card" id="player-card">
+        <div class="player-stage-wrap">
+          <div class="stage-bar" id="stage-bar">
+            <div class="stage-bar-left">
+              <span class="stage-dot" id="stage-dot"></span>
+              <span class="stage-title" id="stage-title">EMULATOR STANDBY</span>
             </div>
-            <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">LOCAL ONLY</div>
+            <div class="stage-bar-actions">
+              <button class="stage-btn stage-btn-gold" id="resume-fullscreen-bar-btn" type="button" hidden>⛶ RESUME FULLSCREEN</button>
+              <label class="stage-btn" for="game-file">＋ LOAD DISC</label>
+              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload">↻ RESET</button>
+            </div>
           </div>
-          <iframe
-            id="emulator-frame"
-            class="emulator-frame"
-            title="GameCube Emulator Player"
-            allow="fullscreen; gamepad; autoplay"
-            allowfullscreen
-            hidden
-          ></iframe>
+          <div class="player-screen" id="player-stage">
+            <div class="player-placeholder" id="player-placeholder">
+              <div class="screen-stars"></div>
+              <div class="screen-top"><span>LSW // GAMECUBE</span><span class="screen-live"><i></i> PLAYER BAY</span></div>
+              <div class="screen-center">
+                <div class="screen-emblem"><span>✦</span></div>
+                <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
+                <p>Select or drop any GameCube disc image to launch fullscreen right here.</p>
+                <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
+                <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.ciso,.wbfs,.wad,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
+                <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
+              </div>
+              <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">LOCAL ONLY</div>
+            </div>
+            <iframe
+              id="emulator-frame"
+              class="emulator-frame"
+              title="GameCube Emulator Player"
+              allow="fullscreen; gamepad; autoplay"
+              allowfullscreen
+              hidden
+            ></iframe>
+          </div>
         </div>
         <aside class="player-info">
-          <div class="info-top"><span class="info-label">FEATURED GAME</span><span class="rating-tag">GAMECUBE</span></div>
-          <div class="game-title">LEGO<br><strong>STAR WARS</strong></div>
-          <p class="game-subtitle">THE ORIGINAL TRILOGY ADVENTURE</p>
+          <div class="info-top"><span class="info-label">GAMECUBE ARCADE</span><span class="rating-tag">FULLSCREEN</span></div>
+          <div class="game-title" id="sidebar-game-title">LEGO<br><strong>STAR WARS</strong></div>
+          <p class="game-subtitle" id="sidebar-game-subtitle">THE ORIGINAL TRILOGY ADVENTURE</p>
           <div class="info-divider"></div>
           <div class="spec-row"><span>PLATFORM</span><b>NINTENDO GAMECUBE</b></div>
           <div class="spec-row"><span>FILE TYPES</span><b>ISO · GCM · RVZ · CISO</b></div>
@@ -88,14 +101,12 @@
               <option value="fast_sw" selected>Fast Software (Recommended)</option>
               <option value="safe_sw">Safe Software (Full Quality)</option>
               <option value="wgpu_efb">WebGPU Direct EFB (Experimental)</option>
-              <option value="wgpu">WebGPU Standard (Experimental)</option>
-              <option value="ogl">OpenGL GPU (Experimental)</option>
             </select>
           </label>
           <div class="info-note">Preloads the GameCube emulator in the background and launches fullscreen automatically when you select a disc.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
-          <div class="player-warning" id="player-warning">Select or drop a GameCube disc to launch the emulator in fullscreen.</div>
+          <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>
         </aside>
       </div>
       <div class="privacy-line"><span>🔒</span> PRIVATE BY DESIGN — file selection is local to your browser. Nothing is sent to this website.</div>

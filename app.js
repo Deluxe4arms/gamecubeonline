@@ -38,14 +38,18 @@ const playerStage = document.querySelector('#player-stage');
 const playerPlaceholder = document.querySelector('#player-placeholder');
 const emulatorFrame = document.querySelector('#emulator-frame');
 const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
+const resumeFullscreenBarBtn = document.querySelector('#resume-fullscreen-bar-btn');
+const resetCacheBtn = document.querySelector('#reset-cache-btn');
+const stageTitle = document.querySelector('#stage-title');
+const stageDot = document.querySelector('#stage-dot');
+const sidebarGameTitle = document.querySelector('#sidebar-game-title');
+const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
   fast_sw: 'embed=1&video=software&cpu=dual&fastsw=1&wasmjit=1&jitwarmup=700&oc=1&pacing=tick&queue=4&presenter=webgl',
   safe_sw: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
-  wgpu_efb: 'embed=1&video=wgpu&presenter=webgpu&efbdiag=1&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
-  wgpu: 'embed=1&video=wgpu&presenter=webgpu&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
-  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0'
+  wgpu_efb: 'embed=1&video=wgpu&presenter=webgpu&efbdiag=1&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1'
 };
 
 if (videoModeSelect) {
@@ -200,6 +204,28 @@ function ensureEmulatorLoaded(forceReload = false) {
   }
 }
 
+function setGameActiveUi(title, subtitle = '') {
+  emulatorMounted = true;
+  if (resumeFullscreenBarBtn) {
+    resumeFullscreenBarBtn.hidden = false;
+  }
+  if (launchFullscreenBtn) {
+    launchFullscreenBtn.innerHTML = 'RESUME FULLSCREEN <b>⛶</b>';
+  }
+  if (stageTitle) {
+    stageTitle.textContent = `NOW PLAYING · ${(title || 'GAMECUBE GAME').toUpperCase()}`;
+  }
+  if (stageDot) {
+    stageDot.classList.add('live');
+  }
+  if (sidebarGameTitle && title) {
+    sidebarGameTitle.textContent = title;
+  }
+  if (sidebarGameSubtitle && subtitle) {
+    sidebarGameSubtitle.textContent = subtitle;
+  }
+}
+
 function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   if (!file) return;
   if (/\.(zip|7z|rar)$/i.test(file.name)) {
@@ -218,11 +244,12 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU Hardware GPU';
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Fast Software';
     playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
   ensureEmulatorLoaded(forceReload);
+  setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · LOCAL DISC`);
   enterSiteFullscreen({ requestNative: true });
 
   if (emulatorReady && !forceReload) {
@@ -280,6 +307,20 @@ if (playerStage) {
   });
 }
 
+if (resumeFullscreenBarBtn) {
+  resumeFullscreenBarBtn.addEventListener('click', () => {
+    enterSiteFullscreen({ requestNative: true });
+  });
+}
+
+if (resetCacheBtn) {
+  resetCacheBtn.addEventListener('click', () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('resetcache', '1');
+    window.location.assign(url.href);
+  });
+}
+
 if (launchFullscreenBtn) {
   launchFullscreenBtn.addEventListener('click', () => {
     if (emulatorMounted) {
@@ -314,8 +355,12 @@ window.addEventListener('message', async (event) => {
     }
   } else if (data.type === 'gamecube:warmed') {
     emulatorWarmed = true;
+    if (stageDot && !emulatorMounted) stageDot.classList.add('ready');
+    if (stageTitle && !emulatorMounted) {
+      stageTitle.textContent = 'EMULATOR READY · INSTANT FULLSCREEN';
+    }
     if (playerWarning && !lastSelectedFile) {
-      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GPU';
+      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Fast Software';
       playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
     }
   } else if (data.type === 'gamecube:fullscreen') {
@@ -332,17 +377,14 @@ window.addEventListener('message', async (event) => {
     }
     syncEmulatorFullscreen();
   } else if (data.type === 'gamecube:game-loaded') {
-    emulatorMounted = true;
+    setGameActiveUi(data.title || 'GameCube Game', data.gameId ? `GAME ID: ${data.gameId}` : 'PLAYING LOCALLY');
     if (playerWarning) {
       playerWarning.textContent = `Playing ${data.title || 'GameCube game'}. Press Esc anytime to exit fullscreen.`;
-    }
-    if (launchFullscreenBtn) {
-      launchFullscreenBtn.innerHTML = 'RESUME FULLSCREEN <b>⛶</b>';
     }
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['fast_sw', 'safe_sw', 'wgpu_efb', 'wgpu', 'ogl'];
+      const order = ['fast_sw', 'safe_sw', 'wgpu_efb'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {
