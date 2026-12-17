@@ -5,23 +5,16 @@ A fan-made browser arcade launcher with an integrated GameCube emulator. It uses
 ## What is included
 
 - Responsive arcade landing page and browser capability checks.
-- The [wasm-dolphin](https://github.com/dougchansan/wasm-dolphin) player in `player/`.
-- The WebGPU presenter outputs to a 1920x1080 browser canvas; GameCube source detail remains at the game's native resolution (typically up to 640x480).
-- A local file picker that saves the selected game in browser storage and opens it in the emulator. Game files are not uploaded to this site.
-- Hosting headers for cross-origin isolation.
+- The [gamecube-webgpu](https://github.com/alishobeiri/gamecube-webgpu) browser GameCube emulator in `player/` (native WebGPU + WGSL shaders with automatic software fallback, up to 4× HD internal resolution, OPFS save states, and virtual memory cards).
+- Automatic fullscreen gameplay right inside the site's Player Bay, with hover fullscreen controls, 4:3 / 16:9 / Fill aspect ratio switching, and a prominent **Resume Fullscreen** control bar.
+- Local file selection and drag-and-drop that mounts your disc image directly in the browser without uploading it.
+- Hosting headers for cross-origin isolation (`vercel.json` and `_headers`).
 
 LEGO Star Wars compatibility has not been independently verified. The emulator project's README describes broad GameCube boot coverage and identifies Super Smash Bros. Melee as its best-supported/most-tested title. Test the specific game and target hardware before advertising compatibility.
 
 ## Run locally
 
-Install Node.js 18 or newer, then:
-
-```bash
-cd player
-npm run play
-```
-
-The emulator's server serves the player with the cross-origin headers needed for SharedArrayBuffer. For a full local-site smoke test, serve the repository root with those same headers; opening `index.html` directly from disk will not work for emulation. The landing page's file is available to the player from the same origin when both are hosted together.
+Install Python 3, then run a local server with cross-origin isolation headers (for example, `python3 -m http.server` will not set COOP/COEP headers; use a COOP/COEP static server or deploy to Vercel/Cloudflare Pages). Opening `index.html` directly from disk will not work for emulation.
 
 ## Publish this repository on GitHub
 

@@ -40,6 +40,7 @@ const emulatorFrame = document.querySelector('#emulator-frame');
 const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
 const resumeFullscreenBarBtn = document.querySelector('#resume-fullscreen-bar-btn');
 const resetCacheBtn = document.querySelector('#reset-cache-btn');
+const tryDemoBtn = document.querySelector('#try-demo-btn');
 const stageTitle = document.querySelector('#stage-title');
 const stageDot = document.querySelector('#stage-dot');
 const sidebarGameTitle = document.querySelector('#sidebar-game-title');
@@ -47,20 +48,23 @@ const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
-  fast_sw: 'embed=1&video=software&cpu=dual&fastsw=1&wasmjit=1&jitwarmup=700&oc=1&pacing=tick&queue=4&presenter=webgl',
-  safe_sw: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
-  wgpu_efb: 'embed=1&video=wgpu&presenter=webgpu&efbdiag=1&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1'
+  webgpu_2x: 'embed=1&renderer=webgpu&ir=2&cpu=6',
+  webgpu_1x: 'embed=1&renderer=webgpu&ir=1&cpu=6',
+  software: 'embed=1&renderer=software&cpu=6',
+  safe: 'embed=1&renderer=software&cpu=5&dual=0'
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = 'fast_sw';
+  videoModeSelect.value = navigator.gpu ? 'webgpu_2x' : 'software';
 }
 
 let emulatorReady = false;
 let emulatorWarmed = false;
 let emulatorMounted = false;
 let pendingFile = null;
+let pendingDemoUrl = null;
 let lastSelectedFile = null;
+let lastDemoUrl = null;
 let siteFullscreenActive = false;
 
 function openGameDatabase() {
@@ -167,8 +171,9 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const mode = videoModeSelect?.value || 'fast_sw';
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.fast_sw;
+  const fallbackMode = navigator.gpu ? 'webgpu_2x' : 'software';
+  const mode = videoModeSelect?.value || fallbackMode;
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[fallbackMode];
   return `player/?${query}`;
 }
 
@@ -235,6 +240,8 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     return;
   }
   lastSelectedFile = file;
+  lastDemoUrl = null;
+  pendingDemoUrl = null;
   const size = file.size >= 1024 ** 3
     ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
@@ -244,7 +251,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Fast Software';
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU 2× HD';
     playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
@@ -256,6 +263,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     postToEmulator({
       type: 'gamecube:mount-file',
       file,
+      name: file.name,
       autoFullscreen: true
     });
   } else {
@@ -263,10 +271,47 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   }
 }
 
+function launchBuiltInDemo({ forceReload = false } = {}) {
+  const demoUrl = 'games/blockamok/blockamok.dol';
+  const demoTitle = 'Blockamok Remix (3D Test)';
+  lastSelectedFile = null;
+  pendingFile = null;
+  lastDemoUrl = { url: demoUrl, title: demoTitle };
+
+  if (fileStatus) {
+    fileStatus.textContent = 'RUNNING BUILT-IN 3D GAMECUBE HOMEBREW TEST';
+    fileStatus.classList.add('selected');
+  }
+  if (playerWarning) {
+    playerWarning.textContent = `Launching ${demoTitle} in fullscreen…`;
+  }
+
+  ensureEmulatorLoaded(forceReload);
+  setGameActiveUi(demoTitle, 'BUILT-IN 3D WEBGPU TEST');
+  enterSiteFullscreen({ requestNative: true });
+
+  if (emulatorReady && !forceReload) {
+    postToEmulator({
+      type: 'gamecube:mount-url',
+      url: demoUrl,
+      title: demoTitle,
+      autoFullscreen: true
+    });
+  } else {
+    pendingDemoUrl = { url: demoUrl, title: demoTitle };
+  }
+}
+
+if (tryDemoBtn) {
+  tryDemoBtn.addEventListener('click', () => launchBuiltInDemo());
+}
+
 if (videoModeSelect) {
   videoModeSelect.addEventListener('change', () => {
     if (lastSelectedFile) {
       mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+    } else if (lastDemoUrl) {
+      launchBuiltInDemo({ forceReload: true });
     } else {
       preloadEmulatorInBackground(true);
     }
@@ -350,6 +395,16 @@ window.addEventListener('message', async (event) => {
       postToEmulator({
         type: 'gamecube:mount-file',
         file: fileToMount,
+        name: fileToMount.name,
+        autoFullscreen: true
+      });
+    } else if (pendingDemoUrl) {
+      const demo = pendingDemoUrl;
+      pendingDemoUrl = null;
+      postToEmulator({
+        type: 'gamecube:mount-url',
+        url: demo.url,
+        title: demo.title,
         autoFullscreen: true
       });
     }
@@ -359,8 +414,8 @@ window.addEventListener('message', async (event) => {
     if (stageTitle && !emulatorMounted) {
       stageTitle.textContent = 'EMULATOR READY · INSTANT FULLSCREEN';
     }
-    if (playerWarning && !lastSelectedFile) {
-      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Fast Software';
+    if (playerWarning && !lastSelectedFile && !lastDemoUrl) {
+      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU 2× HD';
       playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
     }
   } else if (data.type === 'gamecube:fullscreen') {
@@ -384,11 +439,13 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['fast_sw', 'safe_sw', 'wgpu_efb'];
+      const order = ['webgpu_2x', 'webgpu_1x', 'software', 'safe'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {
         mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+      } else if (lastDemoUrl) {
+        launchBuiltInDemo({ forceReload: true });
       } else {
         preloadEmulatorInBackground(true);
       }

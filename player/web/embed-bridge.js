@@ -1,0 +1,137 @@
+// Same-origin bridge for embedding gamecube-webgpu inside the main arcade site
+// with instant game loading and automatic fullscreen gameplay.
+import { unlockAudio } from '../audio/audio.js';
+
+const params = new URLSearchParams(location.search);
+const isEmbedded = params.get('embed') === '1' && window.parent && window.parent !== window;
+
+function notifyParent(message) {
+  if (!isEmbedded) return;
+  try {
+    window.parent.postMessage(message, window.location.origin);
+  } catch {}
+}
+
+// Default standalone mode to fullscreen on boot.
+const fsopt = document.getElementById('fsopt');
+if (fsopt && !isEmbedded) {
+  fsopt.checked = true;
+}
+
+if (isEmbedded) {
+  document.body.classList.add('embed-mode', 'playing');
+  const intro = document.getElementById('intro');
+  if (intro) intro.hidden = true;
+  const help = document.getElementById('help');
+  if (help) help.hidden = true;
+  const helpAuto = document.getElementById('helpauto');
+  if (helpAuto) helpAuto.checked = false;
+
+  // Hide the "Games" eject button in embed mode; parent page handles switching discs.
+  const eject = document.getElementById('eject');
+  if (eject) eject.hidden = true;
+
+  const fsbtn = document.getElementById('fsbtn');
+  const exitBtn = document.getElementById('game-only-exit');
+  const fsActions = document.getElementById('fullscreen-actions');
+
+  let parentFullscreen = false;
+
+  const setImmersiveUi = (active) => {
+    parentFullscreen = Boolean(active);
+    document.body.classList.toggle('immersive', parentFullscreen);
+    if (fsActions) fsActions.hidden = !parentFullscreen;
+    if (fsbtn) fsbtn.setAttribute('aria-pressed', String(parentFullscreen));
+    if (parentFullscreen) {
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    }
+  };
+
+  // Intercept fullscreen button & Exit button to coordinate with parent container.
+  if (fsbtn) {
+    fsbtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      notifyParent({ type: 'gamecube:fullscreen', active: !parentFullscreen, requestNative: !parentFullscreen });
+    }, true);
+  }
+
+  if (exitBtn) {
+    exitBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      notifyParent({ type: 'gamecube:fullscreen', active: false });
+    }, true);
+  }
+
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && parentFullscreen && !document.fullscreenElement) {
+      e.preventDefault();
+      notifyParent({ type: 'gamecube:fullscreen', active: false });
+    }
+  }, true);
+
+  // Add a quick aspect-ratio cycle button in the fullscreen corner actions.
+  if (fsActions && exitBtn) {
+    const ratioBtn = document.createElement('button');
+    ratioBtn.id = 'fullscreen-ratio';
+    ratioBtn.type = 'button';
+    ratioBtn.textContent = document.body.dataset.displayRatio || '4:3';
+    ratioBtn.title = 'Cycle aspect ratio (4:3, 16:9, Fill)';
+    ratioBtn.addEventListener('click', () => {
+      const order = ['4:3', '16:9', 'fill'];
+      const cur = document.body.dataset.displayRatio || '4:3';
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      document.body.dataset.displayRatio = next;
+      ratioBtn.textContent = next === 'fill' ? 'Fill' : next;
+      try { localStorage.setItem('gcw-display-ratio', next); } catch {}
+    });
+    fsActions.insertBefore(ratioBtn, exitBtn);
+  }
+
+  // Forward file drops inside the iframe cleanly too.
+  addEventListener('drop', (e) => {
+    const f = e.dataTransfer?.files?.[0];
+    if (f) {
+      unlockAudio(e);
+      notifyParent({ type: 'gamecube:game-loaded', title: f.name.replace(/\.[^.]+$/, '') });
+      notifyParent({ type: 'gamecube:fullscreen', active: true, requestNative: true });
+    }
+  }, true);
+
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin) return;
+    const data = event.data;
+    if (!data || typeof data !== 'object') return;
+
+    if (data.type === 'gamecube:mount-file' && data.file) {
+      unlockAudio();
+      const name = data.name || data.file.name || 'game.iso';
+      window.gcw?.load?.(data.file, name);
+      setImmersiveUi(data.autoFullscreen !== false);
+      notifyParent({ type: 'gamecube:game-loaded', title: name.replace(/\.[^.]+$/, '') });
+      window.focus();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    } else if (data.type === 'gamecube:mount-url' && data.url) {
+      unlockAudio();
+      window.gcw?.loadUrl?.(data.url);
+      setImmersiveUi(data.autoFullscreen !== false);
+      notifyParent({ type: 'gamecube:game-loaded', title: data.title || 'GameCube Game' });
+      window.focus();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    } else if (data.type === 'gamecube:fullscreen-sync') {
+      setImmersiveUi(Boolean(data.active));
+    }
+  });
+
+  // Notify parent immediately once the player document and window.gcw are ready.
+  const announceReady = () => {
+    if (window.gcw?.load) {
+      notifyParent({ type: 'gamecube:ready' });
+      notifyParent({ type: 'gamecube:warmed' });
+    } else {
+      setTimeout(announceReady, 30);
+    }
+  };
+  announceReady();
+}

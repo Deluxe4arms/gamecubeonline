@@ -72,7 +72,8 @@
                 <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
                 <p>Select or drop any GameCube disc image to launch fullscreen right here.</p>
                 <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
-                <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.ciso,.wbfs,.wad,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
+                <button class="button button-quiet demo-button" id="try-demo-btn" type="button">▶ TRY BUILT-IN 3D TEST GAME</button>
+                <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.gcz,.ciso,.wia,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
                 <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
               </div>
               <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">LOCAL ONLY</div>
@@ -98,12 +99,13 @@
           <label class="mode-picker" for="video-mode">
             <span>VIDEO MODE</span>
             <select id="video-mode">
-              <option value="fast_sw" selected>Fast Software (Recommended)</option>
-              <option value="safe_sw">Safe Software (Full Quality)</option>
-              <option value="wgpu_efb">WebGPU Direct EFB (Experimental)</option>
+              <option value="webgpu_2x" selected>WebGPU 2× HD (Recommended)</option>
+              <option value="webgpu_1x">WebGPU 1× Native (Fastest)</option>
+              <option value="software">Software Renderer (Reference)</option>
+              <option value="safe">Safe Software (Single Thread)</option>
             </select>
           </label>
-          <div class="info-note">Preloads the GameCube emulator in the background and launches fullscreen automatically when you select a disc.</div>
+          <div class="info-note">Powered by native WebGPU WGSL shaders with automatic software fallback, save states (F5/F7), and instant fullscreen.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
           <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>
@@ -125,12 +127,13 @@
     <section class="controls-section section-wrap" id="controls">
       <div class="controls-copy"><div class="section-kicker">PILOT CONFIGURATION</div><h2>CHOOSE YOUR<br><em>CONTROLS.</em></h2><p>The browser emulator supports keyboard input and standard gamepads. Exact mappings may be changed in the emulator settings.</p><div class="controller-detect" id="controller-status"><span class="controller-dot"></span> CONTROLLER CHECK: WAITING FOR INPUT</div></div>
       <div class="controls-board">
-        <div class="control-item"><kbd>W A S D</kbd><span>MAIN STICK</span></div>
-        <div class="control-item"><kbd>↑ ↓ ← →</kbd><span>D-PAD</span></div>
+        <div class="control-item"><kbd>↑ ↓ ← →</kbd><span>CONTROL STICK</span></div>
+        <div class="control-item"><kbd>T F G H</kbd><span>D-PAD</span></div>
         <div class="control-item"><kbd>ENTER</kbd><span>START</span></div>
-        <div class="control-item"><kbd>X Z V B</kbd><span>A / B / X / Y</span></div>
-        <div class="control-item"><kbd>Q E C</kbd><span>L / R / Z</span></div>
+        <div class="control-item"><kbd>X Z S A</kbd><span>A / B / X / Y</span></div>
+        <div class="control-item"><kbd>Q W D</kbd><span>L / R / Z</span></div>
         <div class="control-item"><kbd>I J K L</kbd><span>C-STICK</span></div>
+        <div class="control-item"><kbd>F5 / F7</kbd><span>SAVE / LOAD</span></div>
         <div class="control-item"><kbd>USB / BT</kbd><span>GAMEPAD</span></div>
       </div>
     </section>
@@ -146,7 +149,7 @@
     </section>
   </main>
 
-  <footer class="site-footer"><a class="brand" href="#home"><span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-copy"><strong>LEGO STAR WARS</strong><small>ARCADE</small></span></a><div class="footer-copy"><p>Unofficial fan-made browser arcade. Not affiliated with or endorsed by The LEGO Group, Lucasfilm, Nintendo, or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div><a class="footer-link" href="https://github.com/dougchansan/wasm-dolphin" target="_blank" rel="noopener noreferrer">EMULATOR PROJECT ↗</a></footer>
+  <footer class="site-footer"><a class="brand" href="#home"><span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-copy"><strong>LEGO STAR WARS</strong><small>ARCADE</small></span></a><div class="footer-copy"><p>Unofficial fan-made browser arcade. Not affiliated with or endorsed by The LEGO Group, Lucasfilm, Nintendo, or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div><a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">EMULATOR PROJECT ↗</a></footer>
   <script src="app.js"></script>
 </body>
 </html>

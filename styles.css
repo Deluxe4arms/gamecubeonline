@@ -28,3 +28,4 @@ body.emulator-fullscreen{overflow:hidden}
 .stage-btn-gold:hover{background:var(--gold2);color:#17130a;transform:translateY(-1px)}
 .player-stage-wrap .player-screen{flex:1 1 auto;min-height:460px}
 @media(max-width:900px){.player-card{grid-template-columns:1fr}.player-stage-wrap{border-right:0;border-bottom:1px solid var(--line)}}
+.demo-button{margin-top:10px;background:rgba(15,24,41,.75);color:#dce2ec;border-color:rgba(255,255,255,.22)}
