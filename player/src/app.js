@@ -1132,6 +1132,13 @@ async function mountFile(file, { autoFullscreen = autoFullscreenEnabled, request
     await applyGameProfile(file);
     const game = await host.mountFile(file);
     if (mountId !== activeMountId) return;
+    if (game.mountError || host.mode !== "dolphin") {
+      throw new Error(game.mountError || "Dolphin core could not mount this disc image.");
+    }
+    if (game.coreBoot?.attempted && !game.coreBoot.accepted) {
+      const detail = game.coreStatus || game.bootProbe?.blocker || "Dolphin could not boot this disc image.";
+      throw new Error(`Boot failed: ${detail}`);
+    }
     // Auto-unmute on disc boot. AudioController defaults to muted because
     // the AudioContext can only be created after a user gesture; the disc
     // mount click is the user gesture, so unmute here so audio actually
@@ -1163,8 +1170,8 @@ async function mountFile(file, { autoFullscreen = autoFullscreenEnabled, request
     if (elements.idleOverlay) {
       const titleEl = elements.idleOverlay.querySelector(".idle-title");
       const subEl = elements.idleOverlay.querySelector(".idle-sub");
-      if (titleEl) titleEl.textContent = "Insert a GameCube Disc";
-      if (subEl) subEl.textContent = "Select or drop an .iso, .gcm, .rvz, or .ciso file. Plays fullscreen automatically.";
+      if (titleEl) titleEl.textContent = "Could not boot game";
+      if (subEl) subEl.textContent = error?.message || "Unknown error loading disc image.";
     }
     setStatus(error.message, "error");
     notifyParent({ type: "gamecube:error", message: error.message });

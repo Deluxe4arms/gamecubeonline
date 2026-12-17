@@ -585,7 +585,8 @@ export class EmulatorHost {
         return this.game;
       } catch (error) {
         this.mode = "demo";
-        this.onStatus(`Dolphin adapter fallback: ${error.message}`);
+        this.game.mountError = error?.message || String(error);
+        this.onStatus(`Dolphin adapter fallback: ${this.game.mountError}`, "error");
       }
     } else {
       this.mode = "demo";
