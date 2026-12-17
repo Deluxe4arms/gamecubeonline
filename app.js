@@ -9,14 +9,15 @@ if (new URLSearchParams(window.location.search).get('resetcache') === '1') {
       }
     } catch {}
     try {
-      const dbNames = ['lego-star-wars-arcade', 'wasm-dolphin-jit-cache', 'dolphin-jit-cache'];
+      const protectedDbs = new Set(['gcw-memory-cards', 'gcw-saves']);
+      const dbNames = ['lego-star-wars-arcade', 'gamecube-arcade', 'wasm-dolphin-jit-cache', 'dolphin-jit-cache'];
       if (indexedDB.databases) {
         const list = await indexedDB.databases();
         for (const d of list) {
-          if (d?.name && !dbNames.includes(d.name)) dbNames.push(d.name);
+          if (d?.name && !protectedDbs.has(d.name) && !dbNames.includes(d.name)) dbNames.push(d.name);
         }
       }
-      await Promise.all(dbNames.map((name) => new Promise((resolve) => {
+      await Promise.all(dbNames.filter((n) => !protectedDbs.has(n)).map((name) => new Promise((resolve) => {
         try {
           const req = indexedDB.deleteDatabase(name);
           req.onsuccess = req.onerror = req.onblocked = () => resolve();
@@ -39,6 +40,9 @@ const playerPlaceholder = document.querySelector('#player-placeholder');
 const emulatorFrame = document.querySelector('#emulator-frame');
 const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
 const resumeFullscreenBarBtn = document.querySelector('#resume-fullscreen-bar-btn');
+const saveSlotSelect = document.querySelector('#save-slot-select');
+const saveStateBtn = document.querySelector('#save-state-btn');
+const loadStateBtn = document.querySelector('#load-state-btn');
 const resetCacheBtn = document.querySelector('#reset-cache-btn');
 const tryDemoBtn = document.querySelector('#try-demo-btn');
 const stageTitle = document.querySelector('#stage-title');
@@ -68,6 +72,12 @@ let lastDemoUrl = null;
 let siteFullscreenActive = false;
 let currentGameTitle = '';
 let webgpuHardwareAvailable = null;
+let saveNoticeUntil = 0;
+let pendingFlushWaiters = new Map();
+let flushReqSeq = 0;
+
+// Ask browser for persistent storage so in-game memory card saves & save states aren't evicted.
+navigator.storage?.persist?.().catch(() => {});
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
@@ -211,12 +221,33 @@ function ensureEmulatorLoaded(forceReload = false) {
   }
 }
 
+function flushEmulatorSaves(timeoutMs = 3000) {
+  if (!emulatorMounted || !emulatorReady || !emulatorFrame?.contentWindow) {
+    return Promise.resolve();
+  }
+  const reqId = ++flushReqSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingFlushWaiters.delete(reqId);
+      resolve();
+    }, timeoutMs);
+    pendingFlushWaiters.set(reqId, () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    postToEmulator({ type: 'gamecube:flush-saves', reqId });
+  });
+}
+
 function setGameActiveUi(title, subtitle = '') {
   emulatorMounted = true;
   if (title) currentGameTitle = title;
   if (resumeFullscreenBarBtn) {
     resumeFullscreenBarBtn.hidden = false;
   }
+  if (saveSlotSelect) saveSlotSelect.hidden = false;
+  if (saveStateBtn) saveStateBtn.hidden = false;
+  if (loadStateBtn) loadStateBtn.hidden = false;
   if (launchFullscreenBtn) {
     launchFullscreenBtn.innerHTML = 'RESUME FULLSCREEN <b>⛶</b>';
   }
@@ -310,7 +341,8 @@ if (tryDemoBtn) {
 }
 
 if (videoModeSelect) {
-  videoModeSelect.addEventListener('change', () => {
+  videoModeSelect.addEventListener('change', async () => {
+    await flushEmulatorSaves();
     if (lastSelectedFile) {
       mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
     } else if (lastDemoUrl) {
@@ -358,6 +390,27 @@ if (playerStage) {
 if (resumeFullscreenBarBtn) {
   resumeFullscreenBarBtn.addEventListener('click', () => {
     enterSiteFullscreen({ requestNative: true });
+  });
+}
+
+if (saveSlotSelect) {
+  saveSlotSelect.addEventListener('change', () => {
+    postToEmulator({ type: 'gamecube:set-slot', slot: saveSlotSelect.value });
+  });
+}
+
+if (saveStateBtn) {
+  saveStateBtn.addEventListener('click', () => {
+    if (!emulatorMounted) return;
+    navigator.storage?.persist?.().catch(() => {});
+    postToEmulator({ type: 'gamecube:save-state', slot: saveSlotSelect?.value || '1' });
+  });
+}
+
+if (loadStateBtn) {
+  loadStateBtn.addEventListener('click', () => {
+    if (!emulatorMounted) return;
+    postToEmulator({ type: 'gamecube:load-state', slot: saveSlotSelect?.value || '1' });
   });
 }
 
@@ -457,12 +510,28 @@ window.addEventListener('message', async (event) => {
         preloadEmulatorInBackground(true);
       }
     }
+  } else if (data.type === 'gamecube:save-status') {
+    if (playerWarning && data.message) {
+      saveNoticeUntil = Date.now() + 6000;
+      playerWarning.textContent = data.message;
+    }
+  } else if (data.type === 'gamecube:slot-change' && data.slot) {
+    if (saveSlotSelect && ['1', '2', '3'].includes(String(data.slot))) {
+      saveSlotSelect.value = String(data.slot);
+    }
+  } else if (data.type === 'gamecube:flushed') {
+    const waiter = pendingFlushWaiters.get(data.reqId);
+    if (waiter) {
+      pendingFlushWaiters.delete(data.reqId);
+      waiter();
+    }
   } else if (data.type === 'gamecube:status') {
     if (stageTitle && emulatorMounted && data.stats && data.stats !== 'loading') {
       const base = (currentGameTitle || 'GAMECUBE GAME').toUpperCase();
       const tag = data.renderer === 'software' ? 'SOFTWARE' : 'WEBGPU';
       stageTitle.textContent = `NOW PLAYING · ${base} · ${tag} · ${data.stats}`;
     }
+    if (Date.now() < saveNoticeUntil) return;
     if (data.renderer === 'software' && videoModeSelect?.value?.startsWith('webgpu')) {
       setCheck('webgpu', 'FALLBACK (SOFTWARE)', 'warn');
       if (playerWarning) {
@@ -494,6 +563,21 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && siteFullscreenActive && !getFullscreenElement()) {
     event.preventDefault();
     exitSiteFullscreen();
+    return;
+  }
+  if (emulatorMounted && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if (event.code === 'F5') {
+      event.preventDefault();
+      if (!event.repeat) {
+        navigator.storage?.persist?.().catch(() => {});
+        postToEmulator({ type: 'gamecube:save-state', slot: saveSlotSelect?.value || '1' });
+      }
+    } else if (event.code === 'F7') {
+      event.preventDefault();
+      if (!event.repeat) {
+        postToEmulator({ type: 'gamecube:load-state', slot: saveSlotSelect?.value || '1' });
+      }
+    }
   }
 });
 

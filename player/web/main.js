@@ -174,10 +174,12 @@ class Instance {
   }
   onMessage(m) {
     if (m.t === 'fsdata') { const r = this.fsWait?.[m.id]; if (r) { delete this.fsWait[m.id]; r(m.data); } return; }
-    if (m.t === 'card-saved') { notice('In-game save stored in this browser.'); return; }
+    if (m.t === 'card-saved') { notice('In-game save stored in this browser.'); window.gcwOnSaveNotice?.('In-game save stored in this browser.', 'card'); return; }
     if (m.t === 'card-error') {
       log(`[${this.label}] Memory-card storage error: ${m.s}`);
-      notice('Could not access browser storage for in-game saves. Progress may not survive closing this page.');
+      const msg = 'Could not access browser storage for in-game saves. Progress may not survive closing this page.';
+      notice(msg);
+      window.gcwOnSaveNotice?.(msg, 'error');
       return;
     }
     if (m.t === 'log') { if (!/^\s*$/.test(m.s)) log(`[${this.label}] ${m.s}`); }
@@ -436,7 +438,7 @@ async function refreshSlots() {
   $('delete-state').disabled = !selectedSlot || snapshotBusy || !slotLockAvailable();
 }
 // Save/Load are serialized. Slots only point to immutable, flushed OPFS files.
-const say = (t) => { $('info').textContent = t; notice(t); };
+const say = (t) => { $('info').textContent = t; notice(t); window.gcwOnSaveNotice?.(t, 'state'); };
 function setSnapshotBusy(on) {
   snapshotBusy = on;
   $('save').disabled = $('loadst').disabled = on;
@@ -447,7 +449,11 @@ function setSnapshotBusy(on) {
 }
 async function saveState() {
   const i = gameInstance();
-  if (!i?.ready || i.state() !== 2 || !current || snapshotBusy) return;
+  if (snapshotBusy) return;
+  if (!i?.ready || i.state() !== 2 || !current) {
+    say('Wait for the game to finish starting before saving.');
+    return;
+  }
   const slot = $('slot').value, key = saves.key(slot), game = current.name;
   const file = makeStateFile();
   setSnapshotBusy(true); say(`Saving to slot ${slot}…`);
@@ -472,7 +478,11 @@ async function saveState() {
 }
 async function loadState() {
   const i = gameInstance();
-  if (!i?.ready || i.state() !== 2 || !current || snapshotBusy) return;
+  if (snapshotBusy) return;
+  if (!i?.ready || i.state() !== 2 || !current) {
+    say('Wait for the game to finish starting before loading a save.');
+    return;
+  }
   const slot = $('slot').value, key = saves.key(slot);
   setSnapshotBusy(true);
   try {
@@ -718,7 +728,11 @@ if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
     body: `t=${(performance.now() / 1000).toFixed(0)}s\nstats: ${$('stats').textContent}\njit: ${$('jitinfo').textContent}\ninfo: ${$('info').textContent}\n--- log ---\n${logEl.textContent.slice(-6000)}` }).catch(() => {}), 1000);
   if (params.has('autoload')) setTimeout(() => loadUrl(params.get('autoload')), 500);
 }
-window.gcw = { instances, S, load, loadUrl, cmp, setTouch, fallBack };   // for debugging from the console
+async function flushSaves() {
+  if (!instances.length) return [];
+  return (await Promise.all(instances.map((i) => i.stopAndFlush()))).filter(Boolean);
+}
+window.gcw = { instances, S, load, loadUrl, cmp, setTouch, fallBack, saveState, loadState, flushSaves, refreshSlots };   // for debugging and embed bridge
 // The console screen is the only way in: the emulator (and its memory) starts when a game is loaded,
 // so phones never hold both the 3D scene and the emulator.
 let started = false;

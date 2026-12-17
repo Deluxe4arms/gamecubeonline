@@ -71,8 +71,59 @@ if (isEmbedded) {
     }
   }, true);
 
-  // Add a quick aspect-ratio cycle button in the fullscreen corner actions.
+  // Request persistent storage so the browser keeps in-game memory card saves and save states.
+  navigator.storage?.persist?.().catch(() => {});
+
+  // Relay save notifications (in-game memory card & save states) to the parent page.
+  window.gcwOnSaveNotice = (message, kind) => {
+    notifyParent({ type: 'gamecube:save-status', message, kind });
+  };
+
+  // Add Save, Load, Slot, and Aspect-Ratio controls to the fullscreen corner bar.
+  const mainSlot = document.getElementById('slot');
+  let fsSlotSelect = null;
   if (fsActions && exitBtn) {
+    fsSlotSelect = document.createElement('select');
+    fsSlotSelect.id = 'fullscreen-slot';
+    fsSlotSelect.title = 'Save state slot';
+    fsSlotSelect.setAttribute('aria-label', 'Save state slot');
+    for (const v of ['1', '2', '3']) {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = `Slot ${v}`;
+      fsSlotSelect.appendChild(opt);
+    }
+    if (mainSlot) fsSlotSelect.value = mainSlot.value || '1';
+    fsSlotSelect.addEventListener('change', () => {
+      if (mainSlot) {
+        mainSlot.value = fsSlotSelect.value;
+        mainSlot.dispatchEvent(new Event('change'));
+      }
+      notifyParent({ type: 'gamecube:slot-change', slot: fsSlotSelect.value });
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    });
+
+    const saveBtn = document.createElement('button');
+    saveBtn.id = 'fullscreen-save';
+    saveBtn.type = 'button';
+    saveBtn.textContent = 'Save';
+    saveBtn.title = 'Save game state to selected slot (F5)';
+    saveBtn.addEventListener('click', () => {
+      navigator.storage?.persist?.().catch(() => {});
+      window.gcw?.saveState?.();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    });
+
+    const loadBtn = document.createElement('button');
+    loadBtn.id = 'fullscreen-load';
+    loadBtn.type = 'button';
+    loadBtn.textContent = 'Load';
+    loadBtn.title = 'Load game state from selected slot (F7)';
+    loadBtn.addEventListener('click', () => {
+      window.gcw?.loadState?.();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    });
+
     const ratioBtn = document.createElement('button');
     ratioBtn.id = 'fullscreen-ratio';
     ratioBtn.type = 'button';
@@ -85,8 +136,20 @@ if (isEmbedded) {
       document.body.dataset.displayRatio = next;
       ratioBtn.textContent = next === 'fill' ? 'Fill' : next;
       try { localStorage.setItem('gcw-display-ratio', next); } catch {}
+      document.getElementById('stage')?.focus({ preventScroll: true });
     });
+
+    fsActions.insertBefore(fsSlotSelect, exitBtn);
+    fsActions.insertBefore(saveBtn, exitBtn);
+    fsActions.insertBefore(loadBtn, exitBtn);
     fsActions.insertBefore(ratioBtn, exitBtn);
+  }
+
+  if (mainSlot) {
+    mainSlot.addEventListener('change', () => {
+      if (fsSlotSelect) fsSlotSelect.value = mainSlot.value;
+      notifyParent({ type: 'gamecube:slot-change', slot: mainSlot.value });
+    });
   }
 
   // Forward file drops inside the iframe cleanly too.
@@ -99,7 +162,7 @@ if (isEmbedded) {
     }
   }, true);
 
-  window.addEventListener('message', (event) => {
+  window.addEventListener('message', async (event) => {
     if (event.origin !== window.location.origin) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
@@ -121,6 +184,38 @@ if (isEmbedded) {
       document.getElementById('stage')?.focus({ preventScroll: true });
     } else if (data.type === 'gamecube:fullscreen-sync') {
       setImmersiveUi(Boolean(data.active));
+    } else if (data.type === 'gamecube:set-slot' && data.slot) {
+      const slotVal = String(data.slot);
+      if (mainSlot && ['1', '2', '3'].includes(slotVal)) {
+        mainSlot.value = slotVal;
+        mainSlot.dispatchEvent(new Event('change'));
+      }
+      if (fsSlotSelect && ['1', '2', '3'].includes(slotVal)) {
+        fsSlotSelect.value = slotVal;
+      }
+    } else if (data.type === 'gamecube:save-state') {
+      if (data.slot && mainSlot && ['1', '2', '3'].includes(String(data.slot))) {
+        mainSlot.value = String(data.slot);
+        if (fsSlotSelect) fsSlotSelect.value = mainSlot.value;
+      }
+      navigator.storage?.persist?.().catch(() => {});
+      await window.gcw?.saveState?.();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    } else if (data.type === 'gamecube:load-state') {
+      if (data.slot && mainSlot && ['1', '2', '3'].includes(String(data.slot))) {
+        mainSlot.value = String(data.slot);
+        if (fsSlotSelect) fsSlotSelect.value = mainSlot.value;
+      }
+      await window.gcw?.loadState?.();
+      document.getElementById('stage')?.focus({ preventScroll: true });
+    } else if (data.type === 'gamecube:flush-saves') {
+      let errors = [];
+      try {
+        errors = (await window.gcw?.flushSaves?.()) || [];
+      } catch (err) {
+        errors = [err?.message || String(err)];
+      }
+      notifyParent({ type: 'gamecube:flushed', reqId: data.reqId, errors });
     }
   });
 

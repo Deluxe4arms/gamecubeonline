@@ -235,7 +235,7 @@
     body.playing:not(.haspad) #touchpad { top:0; height:auto; } /* anchored below the toolbar, not the screen edge */
     body.playing:not(.haspad) main { padding:8px 210px; }   /* controls on both sides of the picture */
   }
-  #notice { position:absolute; left:50%; top:16px; translate:-50% 0; z-index:3; max-width:min(90%, 520px); padding:10px 14px; border-radius:12px; background:#14122ce8; border:1px solid #ffb02080; color:#ffe3a8; font-size:13px; text-align:center; transition: opacity .6s; }
+  #notice { position:absolute; left:50%; top:16px; translate:-50% 0; z-index:9; max-width:min(90%, 520px); padding:10px 14px; border-radius:12px; background:#14122ce8; border:1px solid #ffb02080; color:#ffe3a8; font-size:13px; text-align:center; transition: opacity .6s; }
   #notice.gone { opacity:0; pointer-events:none; }
   /* ---- full screen play ---- */
   body.playing.immersive { background:#000; }
@@ -253,10 +253,10 @@
   body.playing.immersive #touchpad .tl, body.playing.immersive #touchpad .tr { top:60px; }
   #fullscreen-actions {
     position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 8px);
-    right:calc(env(safe-area-inset-right) + 8px); display:flex; gap:6px;
+    right:calc(env(safe-area-inset-right) + 8px); display:flex; gap:6px; align-items:center;
   }
   #fullscreen-actions[hidden] { display:none; }
-  #fullscreen-actions button {
+  #fullscreen-actions button, #fullscreen-actions select {
     min-width:44px; min-height:44px; border-color:var(--dock-border);
     border-radius:var(--dock-inner); background:var(--dock-surface); color:var(--dock-fg);
   }

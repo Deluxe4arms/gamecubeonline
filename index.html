@@ -59,8 +59,15 @@
             </div>
             <div class="stage-bar-actions">
               <button class="stage-btn stage-btn-gold" id="resume-fullscreen-bar-btn" type="button" hidden>⛶ RESUME FULLSCREEN</button>
+              <select class="stage-select" id="save-slot-select" aria-label="Save state slot" title="Save state slot" hidden>
+                <option value="1">SLOT 1</option>
+                <option value="2">SLOT 2</option>
+                <option value="3">SLOT 3</option>
+              </select>
+              <button class="stage-btn" id="save-state-btn" type="button" hidden title="Save game state (F5)">💾 SAVE</button>
+              <button class="stage-btn" id="load-state-btn" type="button" hidden title="Load game state (F7)">📂 LOAD</button>
               <label class="stage-btn" for="game-file">＋ LOAD DISC</label>
-              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload">↻ RESET</button>
+              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload (keeps game saves)">↻ RESET</button>
             </div>
           </div>
           <div class="player-screen" id="player-stage">

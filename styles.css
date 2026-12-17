@@ -24,6 +24,8 @@ body.emulator-fullscreen{overflow:hidden}
 .stage-bar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .stage-btn{min-height:34px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:#162235;color:#e5ebf4;font-family:inherit;font-size:10px;font-weight:800;letter-spacing:1px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:.18s}
 .stage-btn:hover{border-color:var(--gold);color:var(--gold);background:#1b2a42}
+.stage-select{min-height:34px;padding:0 10px;border-radius:4px;border:1px solid var(--line);background:#162235;color:#e5ebf4;font-family:inherit;font-size:10px;font-weight:800;letter-spacing:1px;cursor:pointer}
+.stage-select:hover,.stage-select:focus{border-color:var(--gold);color:var(--gold)}
 .stage-btn-gold{background:var(--gold);border-color:var(--gold);color:#17130a;box-shadow:0 2px 0 #9e7925}
 .stage-btn-gold:hover{background:var(--gold2);color:#17130a;transform:translateY(-1px)}
 .player-stage-wrap .player-screen{flex:1 1 auto;min-height:460px}
