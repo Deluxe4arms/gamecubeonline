@@ -1,3 +1,36 @@
+if (new URLSearchParams(window.location.search).get('resetcache') === '1') {
+  (async () => {
+    try { localStorage.clear(); } catch {}
+    try { sessionStorage.clear(); } catch {}
+    try {
+      if (window.caches?.keys) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {}
+    try {
+      const dbNames = ['lego-star-wars-arcade', 'wasm-dolphin-jit-cache', 'dolphin-jit-cache'];
+      if (indexedDB.databases) {
+        const list = await indexedDB.databases();
+        for (const d of list) {
+          if (d?.name && !dbNames.includes(d.name)) dbNames.push(d.name);
+        }
+      }
+      await Promise.all(dbNames.map((name) => new Promise((resolve) => {
+        try {
+          const req = indexedDB.deleteDatabase(name);
+          req.onsuccess = req.onerror = req.onblocked = () => resolve();
+        } catch {
+          resolve();
+        }
+      })));
+    } catch {}
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('resetcache');
+    window.location.replace(cleanUrl.href);
+  })();
+}
+
 const fileInput = document.querySelector('#game-file');
 const fileStatus = document.querySelector('#file-status');
 const playerWarning = document.querySelector('#player-warning');
