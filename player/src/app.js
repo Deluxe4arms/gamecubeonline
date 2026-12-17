@@ -293,6 +293,17 @@ host
       await restoreSelectedGame();
     }
     await runSmokeScenario();
+    if (!host.game?.mounted && URL_PARAMS.get("nopreload") !== "1") {
+      host.preload().then((warmed) => {
+        if (warmed && !host.game?.mounted) {
+          const badge = elements.idleOverlay?.querySelector(".idle-badge");
+          if (badge) badge.textContent = "GPU EMULATOR READY · INSTANT LOAD";
+          notifyParent({ type: "gamecube:warmed", videoBackend: host.videoBackend });
+        }
+      }).catch((err) => {
+        console.warn("[preload] core warm-up deferred:", err);
+      });
+    }
   })
   .catch((error) => {
     setStatus(error.message, "error");

@@ -8,13 +8,18 @@ const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
-  default: 'embed=1',
+  wgpu: 'embed=1&video=wgpu&presenter=webgpu&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
+  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0',
   compat: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
-  wgpu: 'embed=1&video=wgpu&presenter=webgpu&cpu=single&wasmjit=0',
-  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0'
+  default: 'embed=1&video=software&cpu=dual&fastsw=1&wasmjit=1&presenter=webgl'
 };
 
+if (videoModeSelect) {
+  videoModeSelect.value = navigator.gpu ? 'wgpu' : 'compat';
+}
+
 let emulatorReady = false;
+let emulatorWarmed = false;
 let emulatorMounted = false;
 let pendingFile = null;
 let lastSelectedFile = null;
@@ -124,9 +129,25 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const mode = videoModeSelect?.value || 'default';
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.default;
+  const mode = videoModeSelect?.value || (navigator.gpu ? 'wgpu' : 'compat');
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.wgpu;
   return `player/?${query}`;
+}
+
+function preloadEmulatorInBackground(forceReload = false) {
+  if (!emulatorFrame) return;
+  const targetSrc = getEmulatorSrc();
+  if (forceReload || emulatorFrame.getAttribute('src') !== targetSrc) {
+    emulatorReady = false;
+    emulatorWarmed = false;
+    emulatorMounted = false;
+    emulatorFrame.hidden = false;
+    emulatorFrame.classList.add('preloading');
+    emulatorFrame.setAttribute('src', targetSrc);
+    if (playerWarning && !lastSelectedFile) {
+      playerWarning.textContent = 'Preloading Dolphin GPU emulator for instant launch…';
+    }
+  }
 }
 
 function ensureEmulatorLoaded(forceReload = false) {
@@ -134,10 +155,12 @@ function ensureEmulatorLoaded(forceReload = false) {
   playerStage?.classList.add('is-active');
   if (playerPlaceholder) playerPlaceholder.hidden = true;
   emulatorFrame.hidden = false;
+  emulatorFrame.classList.remove('preloading');
 
   const targetSrc = getEmulatorSrc();
   if (forceReload || emulatorFrame.getAttribute('src') !== targetSrc) {
     emulatorReady = false;
+    emulatorWarmed = false;
     emulatorMounted = false;
     emulatorFrame.setAttribute('src', targetSrc);
   }
@@ -161,7 +184,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Default';
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU Hardware GPU';
     playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
@@ -183,9 +206,15 @@ if (videoModeSelect) {
   videoModeSelect.addEventListener('change', () => {
     if (lastSelectedFile) {
       mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+    } else {
+      preloadEmulatorInBackground(true);
     }
   });
 }
+
+// Pre-warm the emulator iframe + WASM GPU core immediately on page load so
+// selecting a GameCube disc boots instantaneously.
+preloadEmulatorInBackground(false);
 
 if (fileInput) {
   fileInput.addEventListener('change', () => {
@@ -219,7 +248,7 @@ if (playerStage) {
 
 if (launchFullscreenBtn) {
   launchFullscreenBtn.addEventListener('click', () => {
-    if (emulatorMounted || (emulatorFrame && !emulatorFrame.hidden)) {
+    if (emulatorMounted) {
       enterSiteFullscreen({ requestNative: true });
       return;
     }
@@ -249,6 +278,12 @@ window.addEventListener('message', async (event) => {
         autoFullscreen: true
       });
     }
+  } else if (data.type === 'gamecube:warmed') {
+    emulatorWarmed = true;
+    if (playerWarning && !lastSelectedFile) {
+      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GPU';
+      playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
+    }
   } else if (data.type === 'gamecube:fullscreen') {
     if (data.active) {
       await enterSiteFullscreen({ requestNative: data.requestNative !== false });
@@ -273,11 +308,13 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['default', 'compat', 'wgpu', 'ogl'];
+      const order = ['wgpu', 'ogl', 'compat', 'default'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {
         mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+      } else {
+        preloadEmulatorInBackground(true);
       }
     }
   } else if (data.type === 'gamecube:error') {

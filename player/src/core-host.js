@@ -508,6 +508,22 @@ export class EmulatorHost {
     this.start();
   }
 
+  async preload() {
+    if (this.adapter?.loaded) {
+      return true;
+    }
+    if (!(await this.adapterAvailable())) {
+      return false;
+    }
+    if (typeof this.adapter?.load !== "function") {
+      return false;
+    }
+    this.onStatus("Warming up Dolphin GPU core…");
+    await this.adapter.load();
+    this.onStatus("Dolphin GPU core ready");
+    return true;
+  }
+
   // Switch the video backend before the core loads. Safe only up to that
   // point: the worker is spawned on first mount and the backend is baked into
   // its load payload, so after that a change means a restart -- and the disc

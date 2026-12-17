@@ -85,13 +85,13 @@
           <label class="mode-picker" for="video-mode">
             <span>VIDEO MODE</span>
             <select id="video-mode">
-              <option value="default">Fast Software (Default)</option>
-              <option value="compat">Safe Compatibility (Fix Green Screen)</option>
-              <option value="wgpu">WebGPU Hardware GPU</option>
-              <option value="ogl">OpenGL GPU</option>
+              <option value="wgpu" selected>WebGPU Hardware GPU (Full Graphics)</option>
+              <option value="ogl">OpenGL GPU (WebGL2)</option>
+              <option value="compat">Safe Compatibility (Software)</option>
+              <option value="default">Fast Software</option>
             </select>
           </label>
-          <div class="info-note">If a game plays audio on a green screen, switch Video Mode to <b>Safe Compatibility</b> or <b>WebGPU Hardware GPU</b>.</div>
+          <div class="info-note">Uses full hardware GPU graphics and preloads the emulator in the background for instant fullscreen launch.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
           <div class="player-warning" id="player-warning">Select or drop a GameCube disc to launch the emulator in fullscreen.</div>

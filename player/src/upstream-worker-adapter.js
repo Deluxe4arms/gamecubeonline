@@ -228,6 +228,7 @@ export class UpstreamWorkerAdapter {
       unmatchedErrorRepliesReceived: 0
     };
     this.loaded = false;
+    this.loadPromise = null;
     this.framePending = false;
     this.lastTelemetryRequestTime = 0;
     this.telemetryIntervalMs = 250;
@@ -300,6 +301,20 @@ export class UpstreamWorkerAdapter {
   }
 
   async load() {
+    if (this.loaded) {
+      return;
+    }
+    if (this.loadPromise) {
+      return this.loadPromise;
+    }
+    this.loadPromise = this._loadInternal().catch((err) => {
+      this.loadPromise = null;
+      throw err;
+    });
+    return this.loadPromise;
+  }
+
+  async _loadInternal() {
     if (this.loaded) {
       return;
     }
