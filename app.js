@@ -41,15 +41,15 @@ const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
+  fast_sw: 'embed=1&video=software&cpu=dual&fastsw=1&wasmjit=1&jitwarmup=700&oc=1&pacing=tick&queue=4&presenter=webgl',
+  safe_sw: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
   wgpu_efb: 'embed=1&video=wgpu&presenter=webgpu&efbdiag=1&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
   wgpu: 'embed=1&video=wgpu&presenter=webgpu&wgpupower=high-performance&wgpupump=1&cpu=dual&wasmjit=1',
-  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0',
-  compat: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
-  default: 'embed=1&video=software&cpu=dual&fastsw=1&wasmjit=1&presenter=webgl'
+  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0'
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = navigator.gpu ? 'wgpu_efb' : 'compat';
+  videoModeSelect.value = 'fast_sw';
 }
 
 let emulatorReady = false;
@@ -163,8 +163,8 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const mode = videoModeSelect?.value || (navigator.gpu ? 'wgpu_efb' : 'compat');
-  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.wgpu_efb;
+  const mode = videoModeSelect?.value || 'fast_sw';
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.fast_sw;
   return `player/?${query}`;
 }
 
@@ -179,7 +179,7 @@ function preloadEmulatorInBackground(forceReload = false) {
     emulatorFrame.classList.add('preloading');
     emulatorFrame.setAttribute('src', targetSrc);
     if (playerWarning && !lastSelectedFile) {
-      playerWarning.textContent = 'Preloading Dolphin GPU emulator for instant launch…';
+      playerWarning.textContent = 'Preloading Dolphin emulator for instant fullscreen launch…';
     }
   }
 }
@@ -342,7 +342,7 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['wgpu_efb', 'wgpu', 'ogl', 'compat', 'default'];
+      const order = ['fast_sw', 'safe_sw', 'wgpu_efb', 'wgpu', 'ogl'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {

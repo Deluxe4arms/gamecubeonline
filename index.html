@@ -85,14 +85,14 @@
           <label class="mode-picker" for="video-mode">
             <span>VIDEO MODE</span>
             <select id="video-mode">
-              <option value="wgpu_efb" selected>WebGPU Direct EFB (Fix Green Screen)</option>
-              <option value="wgpu">WebGPU Standard XFB</option>
-              <option value="ogl">OpenGL GPU (WebGL2)</option>
-              <option value="compat">Safe Compatibility (Software)</option>
-              <option value="default">Fast Software</option>
+              <option value="fast_sw" selected>Fast Software (Recommended)</option>
+              <option value="safe_sw">Safe Software (Full Quality)</option>
+              <option value="wgpu_efb">WebGPU Direct EFB (Experimental)</option>
+              <option value="wgpu">WebGPU Standard (Experimental)</option>
+              <option value="ogl">OpenGL GPU (Experimental)</option>
             </select>
           </label>
-          <div class="info-note">Uses full hardware GPU graphics and preloads the emulator in the background for instant fullscreen launch.</div>
+          <div class="info-note">Preloads the GameCube emulator in the background and launches fullscreen automatically when you select a disc.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
           <div class="player-warning" id="player-warning">Select or drop a GameCube disc to launch the emulator in fullscreen.</div>
