@@ -5,10 +5,19 @@ const playerStage = document.querySelector('#player-stage');
 const playerPlaceholder = document.querySelector('#player-placeholder');
 const emulatorFrame = document.querySelector('#emulator-frame');
 const launchFullscreenBtn = document.querySelector('#launch-fullscreen-btn');
+const videoModeSelect = document.querySelector('#video-mode');
+
+const VIDEO_MODE_PARAMS = {
+  default: 'embed=1',
+  compat: 'embed=1&video=software&cpu=single&fastsw=0&wasmjit=0&presenter=webgl',
+  wgpu: 'embed=1&video=wgpu&presenter=webgpu&cpu=single&wasmjit=0',
+  ogl: 'embed=1&video=ogl&oglproxy=worker&cpu=single&wasmjit=0'
+};
 
 let emulatorReady = false;
 let emulatorMounted = false;
 let pendingFile = null;
+let lastSelectedFile = null;
 let siteFullscreenActive = false;
 
 function openGameDatabase() {
@@ -114,19 +123,27 @@ async function exitSiteFullscreen() {
   syncEmulatorFullscreen();
 }
 
-function ensureEmulatorLoaded() {
+function getEmulatorSrc() {
+  const mode = videoModeSelect?.value || 'default';
+  const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.default;
+  return `player/?${query}`;
+}
+
+function ensureEmulatorLoaded(forceReload = false) {
   if (!emulatorFrame) return;
   playerStage?.classList.add('is-active');
   if (playerPlaceholder) playerPlaceholder.hidden = true;
   emulatorFrame.hidden = false;
 
-  if (!emulatorFrame.getAttribute('src')) {
+  const targetSrc = getEmulatorSrc();
+  if (forceReload || emulatorFrame.getAttribute('src') !== targetSrc) {
     emulatorReady = false;
-    emulatorFrame.setAttribute('src', 'player/?embed=1');
+    emulatorMounted = false;
+    emulatorFrame.setAttribute('src', targetSrc);
   }
 }
 
-function mountFileInEmbeddedEmulator(file) {
+function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   if (!file) return;
   if (/\.(zip|7z|rar)$/i.test(file.name)) {
     const msg = `Extract ${file.name} first and select the .iso, .gcm, or .rvz disc image inside.`;
@@ -134,6 +151,7 @@ function mountFileInEmbeddedEmulator(file) {
     if (playerWarning) playerWarning.textContent = msg;
     return;
   }
+  lastSelectedFile = file;
   const size = file.size >= 1024 ** 3
     ? `${(file.size / 1024 ** 3).toFixed(2)} GB`
     : `${(file.size / 1024 ** 2).toFixed(1)} MB`;
@@ -143,13 +161,14 @@ function mountFileInEmbeddedEmulator(file) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    playerWarning.textContent = `Launching ${file.name} in fullscreen…`;
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'Default';
+    playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
-  ensureEmulatorLoaded();
+  ensureEmulatorLoaded(forceReload);
   enterSiteFullscreen({ requestNative: true });
 
-  if (emulatorReady) {
+  if (emulatorReady && !forceReload) {
     postToEmulator({
       type: 'gamecube:mount-file',
       file,
@@ -158,6 +177,14 @@ function mountFileInEmbeddedEmulator(file) {
   } else {
     pendingFile = file;
   }
+}
+
+if (videoModeSelect) {
+  videoModeSelect.addEventListener('change', () => {
+    if (lastSelectedFile) {
+      mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+    }
+  });
 }
 
 if (fileInput) {
@@ -244,6 +271,15 @@ window.addEventListener('message', async (event) => {
       launchFullscreenBtn.innerHTML = 'RESUME FULLSCREEN <b>⛶</b>';
     }
     emulatorFrame?.focus();
+  } else if (data.type === 'gamecube:cycle-video-mode') {
+    if (videoModeSelect) {
+      const order = ['default', 'compat', 'wgpu', 'ogl'];
+      const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
+      videoModeSelect.value = next;
+      if (lastSelectedFile) {
+        mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
+      }
+    }
   } else if (data.type === 'gamecube:error') {
     if (playerWarning) {
       playerWarning.textContent = `Emulator error: ${data.message || 'Could not load disc image.'}`;

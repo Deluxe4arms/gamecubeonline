@@ -59,6 +59,7 @@ const elements = {
   fsPauseButton: document.querySelector("#fsPauseButton"),
   fsMuteButton: document.querySelector("#fsMuteButton"),
   fsAspectButton: document.querySelector("#fsAspectButton"),
+  fsVideoModeButton: document.querySelector("#fsVideoModeButton"),
   fsNativeButton: document.querySelector("#fsNativeButton"),
   fsExitButton: document.querySelector("#fsExitButton"),
   fpsCounter: document.querySelector("#fpsCounter"),
@@ -128,6 +129,7 @@ const elements = {
   settingsApplyButton: document.querySelector("#settingsApplyButton"),
   settingsForm: document.querySelector("#settingsForm"),
   settingsPresetButton: document.querySelector("#settingsPresetButton"),
+  settingsSafeButton: document.querySelector("#settingsSafeButton"),
   settingsSummary: document.querySelector("#settingsSummary"),
   statusPill: document.querySelector("#statusPill")
 };
@@ -604,6 +606,21 @@ function wireFullscreenToolbar() {
   elements.fsPauseButton?.addEventListener("click", () => elements.runButton?.click());
   elements.fsMuteButton?.addEventListener("click", () => elements.muteButton?.click());
   elements.fsAspectButton?.addEventListener("click", cycleAspectRatio);
+  elements.fsVideoModeButton?.addEventListener("click", () => {
+    if (isEmbedded) {
+      notifyParent({ type: "gamecube:cycle-video-mode" });
+      return;
+    }
+    const nextHref = buildSettingsHref(window.location.href, {
+      ...collectSettingsForm(),
+      video: currentSettings.video === "software" && currentSettings.cpu === "single" ? "wgpu" : "software",
+      cpu: "single",
+      fastsw: "0",
+      wasmjit: "0",
+      presenter: currentSettings.video === "software" && currentSettings.cpu === "single" ? "webgpu" : "webgl"
+    });
+    window.location.assign(nextHref);
+  });
   elements.fsNativeButton?.addEventListener("click", async () => {
     if (isEmbedded) {
       notifyParent({ type: "gamecube:toggle-native-fullscreen" });
@@ -690,6 +707,19 @@ function wireSettings() {
 
   elements.settingsPresetButton.addEventListener("click", () => {
     window.location.assign(buildPlayablePresetHref(window.location.href));
+  });
+
+  elements.settingsSafeButton?.addEventListener("click", () => {
+    const safeHref = buildSettingsHref(window.location.href, {
+      ...collectSettingsForm(),
+      core: "upstream",
+      video: "software",
+      cpu: "single",
+      fastsw: "0",
+      wasmjit: "0",
+      presenter: "webgl"
+    });
+    window.location.assign(safeHref);
   });
 }
 
