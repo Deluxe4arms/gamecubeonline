@@ -311,11 +311,18 @@ function getEmulatorSrc() {
     cpu,
     dual
   });
-  // On iPadOS / iOS WebKit: disable WASM tail-call chaining (jitoff=2) so Safari's
-  // built-in WASM engine accelerates translated PowerPC blocks without crashing, and
-  // keep the shared heap fixed at 384 MiB so iPadOS doesn't Jetsam-kill the tab.
+  // Compute jitoff bitmask:
+  // - iPadOS/iOS WebKit needs bit 2 (disable WASM tail-call chaining) + fixed 384 MiB heap.
+  // - Accurate FIFO mode (6_single) adds bits 128 (32-byte FIFO hand-over instead of 256-byte batching)
+  //   + 32 (no region compiler) + 64 (no direct EABI shortcuts) alongside dual=0 to stop GFX FIFO desyncs.
+  let jitoff = IS_IPAD_OR_IOS ? 2 : 0;
+  if (cpuSel === '6_single') {
+    jitoff |= (128 | 32 | 64);
+  }
+  if (jitoff) {
+    q.set('jitoff', String(jitoff));
+  }
   if (IS_IPAD_OR_IOS) {
-    q.set('jitoff', '2');
     q.set('mem', '384');
   }
   return `player/?${q.toString()}`;
@@ -686,7 +693,11 @@ window.addEventListener('message', async (event) => {
   } else if (data.type === 'gamecube:error') {
     if (playerWarning) {
       saveNoticeUntil = Date.now() + 12000;
-      playerWarning.textContent = `Emulator error: ${data.message || 'Could not load disc image.'}`;
+      const msg = data.message || 'Could not load disc image.';
+      const tip = /GFX FIFO|Unknown Opcode/i.test(msg)
+        ? ' — Tip: switch CPU ENGINE to "WASM Compiler · Accurate FIFO" or "Cached Interpreter · Single Core".'
+        : '';
+      playerWarning.textContent = `Emulator error: ${msg}${tip}`;
     }
   }
 });
