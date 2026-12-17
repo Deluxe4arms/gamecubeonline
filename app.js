@@ -71,7 +71,7 @@ let webgpuHardwareAvailable = null;
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('lego-star-wars-arcade', 1);
+    const request = indexedDB.open('gamecube-arcade', 1);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains('selected-game')) {

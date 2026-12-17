@@ -1,6 +1,6 @@
-# Mr. D — GameCube Emulation Arcade
+# Mr. D — GameCube Arcade
 
-A browser GameCube emulator launcher powered by `alishobeiri/gamecube-webgpu` (Dolphin + WebGPU). Visitors provide their own authorized GameCube disc images locally in the browser.
+A browser GameCube emulation arcade powered by `alishobeiri/gamecube-webgpu` (Dolphin + WebGPU). Visitors provide their own authorized GameCube disc images locally in the browser.
 
 ## What is included
 
@@ -10,7 +10,7 @@ A browser GameCube emulator launcher powered by `alishobeiri/gamecube-webgpu` (D
 - Local file selection and drag-and-drop that mounts your disc image directly in the browser without uploading it.
 - Hosting headers for cross-origin isolation (`vercel.json` and `_headers`).
 
-LEGO Star Wars compatibility has not been independently verified. The emulator project's README describes broad GameCube boot coverage and identifies Super Smash Bros. Melee as its best-supported/most-tested title. Test the specific game and target hardware before advertising compatibility.
+Game compatibility varies by title and browser GPU support. The upstream `alishobeiri/gamecube-webgpu` project describes broad GameCube boot coverage and identifies Super Smash Bros. Melee as its best-supported/most-tested title. Test the specific game and target hardware before advertising compatibility.
 
 ## Run locally
 
@@ -18,15 +18,15 @@ Install Python 3, then run a local server with cross-origin isolation headers (f
 
 ## Publish this repository on GitHub
 
-1. Create a new **public** GitHub repository, for example `lego-star-wars-arcade`. Do not add a README, license, or `.gitignore` in GitHub since these files are already in this folder.
+1. Create a new **public** GitHub repository, for example `gamecube-arcade`. Do not add a README, license, or `.gitignore` in GitHub since these files are already in this folder.
 2. In Terminal, run the following from this folder, replacing `YOUR-USERNAME` with your GitHub username:
 
    ```bash
    git init
    git add .
-   git commit -m "Add LEGO Star Wars browser arcade"
+   git commit -m "Add GameCube Emulation Arcade"
    git branch -M main
-   git remote add origin https://github.com/YOUR-USERNAME/lego-star-wars-arcade.git
+   git remote add origin https://github.com/YOUR-USERNAME/gamecube-arcade.git
    git push -u origin main
    ```
 
