@@ -75,9 +75,37 @@ let webgpuHardwareAvailable = null;
 let saveNoticeUntil = 0;
 let pendingFlushWaiters = new Map();
 let flushReqSeq = 0;
+let screenWakeLock = null;
 
 // Ask browser for persistent storage so in-game memory card saves & save states aren't evicted.
 navigator.storage?.persist?.().catch(() => {});
+
+// Keep the display awake while a game is running (especially important for gamepad play on Linux).
+async function requestScreenWakeLock() {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (screenWakeLock && !screenWakeLock.released) return;
+  try {
+    screenWakeLock = await navigator.wakeLock.request('screen');
+    screenWakeLock.addEventListener('release', () => {
+      screenWakeLock = null;
+    });
+  } catch {}
+}
+
+function releaseScreenWakeLock() {
+  if (!screenWakeLock) return;
+  const lock = screenWakeLock;
+  screenWakeLock = null;
+  lock.release?.().catch(() => {});
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && emulatorMounted) {
+    requestScreenWakeLock();
+  }
+});
+
+window.addEventListener('pagehide', releaseScreenWakeLock);
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
@@ -165,6 +193,7 @@ function enterSiteFullscreen({ requestNative = true } = {}) {
   }
 
   syncEmulatorFullscreen();
+  requestScreenWakeLock();
   emulatorFrame?.focus();
 }
 
@@ -241,6 +270,7 @@ function flushEmulatorSaves(timeoutMs = 3000) {
 
 function setGameActiveUi(title, subtitle = '') {
   emulatorMounted = true;
+  requestScreenWakeLock();
   if (title) currentGameTitle = title;
   if (resumeFullscreenBarBtn) {
     resumeFullscreenBarBtn.hidden = false;

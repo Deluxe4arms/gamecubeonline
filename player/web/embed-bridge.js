@@ -18,6 +18,26 @@ if (fsopt && !isEmbedded) {
   fsopt.checked = true;
 }
 
+// Keep the screen awake during gameplay (including standalone and gamepad sessions).
+let iframeWakeLock = null;
+const keepScreenAwake = async () => {
+  if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  if (iframeWakeLock && !iframeWakeLock.released) return;
+  try {
+    iframeWakeLock = await navigator.wakeLock.request('screen');
+    iframeWakeLock.addEventListener('release', () => { iframeWakeLock = null; });
+  } catch {}
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && document.body.classList.contains('playing')) {
+    keepScreenAwake();
+  }
+});
+addEventListener('gcw:physical-input', () => keepScreenAwake());
+addEventListener('pointerdown', () => {
+  if (document.body.classList.contains('playing')) keepScreenAwake();
+}, { passive: true });
+
 if (isEmbedded) {
   document.body.classList.add('embed-mode', 'playing');
   const intro = document.getElementById('intro');
@@ -169,6 +189,7 @@ if (isEmbedded) {
 
     if (data.type === 'gamecube:mount-file' && data.file) {
       unlockAudio();
+      keepScreenAwake();
       const name = data.name || data.file.name || 'game.iso';
       window.gcw?.load?.(data.file, name);
       setImmersiveUi(data.autoFullscreen !== false);
@@ -177,6 +198,7 @@ if (isEmbedded) {
       document.getElementById('stage')?.focus({ preventScroll: true });
     } else if (data.type === 'gamecube:mount-url' && data.url) {
       unlockAudio();
+      keepScreenAwake();
       window.gcw?.loadUrl?.(data.url);
       setImmersiveUi(data.autoFullscreen !== false);
       notifyParent({ type: 'gamecube:game-loaded', title: data.title || 'GameCube Game' });
