@@ -48,14 +48,14 @@ const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 
 const VIDEO_MODE_PARAMS = {
-  webgpu_2x: 'embed=1&renderer=webgpu&ir=2&cpu=6',
-  webgpu_1x: 'embed=1&renderer=webgpu&ir=1&cpu=6',
-  software: 'embed=1&renderer=software&cpu=6',
+  webgpu_1x: 'embed=1&renderer=webgpu&ir=1&cpu=6&dual=1',
+  webgpu_2x: 'embed=1&renderer=webgpu&ir=2&cpu=6&dual=1',
+  software: 'embed=1&renderer=software&cpu=6&dual=1',
   safe: 'embed=1&renderer=software&cpu=5&dual=0'
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = navigator.gpu ? 'webgpu_2x' : 'software';
+  videoModeSelect.value = navigator.gpu ? 'webgpu_1x' : 'software';
 }
 
 let emulatorReady = false;
@@ -66,6 +66,8 @@ let pendingDemoUrl = null;
 let lastSelectedFile = null;
 let lastDemoUrl = null;
 let siteFullscreenActive = false;
+let currentGameTitle = '';
+let webgpuHardwareAvailable = null;
 
 function openGameDatabase() {
   return new Promise((resolve, reject) => {
@@ -171,7 +173,7 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const fallbackMode = navigator.gpu ? 'webgpu_2x' : 'software';
+  const fallbackMode = navigator.gpu ? 'webgpu_1x' : 'software';
   const mode = videoModeSelect?.value || fallbackMode;
   const query = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[fallbackMode];
   return `player/?${query}`;
@@ -211,6 +213,7 @@ function ensureEmulatorLoaded(forceReload = false) {
 
 function setGameActiveUi(title, subtitle = '') {
   emulatorMounted = true;
+  if (title) currentGameTitle = title;
   if (resumeFullscreenBarBtn) {
     resumeFullscreenBarBtn.hidden = false;
   }
@@ -251,7 +254,7 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
-    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU 2× HD';
+    const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 1× Native';
     playerWarning.textContent = `Launching ${file.name} (${modeLabel}) in fullscreen…`;
   }
 
@@ -415,8 +418,12 @@ window.addEventListener('message', async (event) => {
       stageTitle.textContent = 'EMULATOR READY · INSTANT FULLSCREEN';
     }
     if (playerWarning && !lastSelectedFile && !lastDemoUrl) {
-      const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'WebGPU 2× HD';
-      playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
+      if (webgpuHardwareAvailable === false) {
+        playerWarning.textContent = 'WebGPU GPU adapter is off in this browser (falling back to slow software rendering). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan for full 60 FPS GameCube speed.';
+      } else {
+        const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 1× Native';
+        playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
+      }
     }
   } else if (data.type === 'gamecube:fullscreen') {
     if (data.active) {
@@ -439,7 +446,7 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['webgpu_2x', 'webgpu_1x', 'software', 'safe'];
+      const order = ['webgpu_1x', 'webgpu_2x', 'software', 'safe'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {
@@ -449,6 +456,20 @@ window.addEventListener('message', async (event) => {
       } else {
         preloadEmulatorInBackground(true);
       }
+    }
+  } else if (data.type === 'gamecube:status') {
+    if (stageTitle && emulatorMounted && data.stats && data.stats !== 'loading') {
+      const base = (currentGameTitle || 'GAMECUBE GAME').toUpperCase();
+      const tag = data.renderer === 'software' ? 'SOFTWARE' : 'WEBGPU';
+      stageTitle.textContent = `NOW PLAYING · ${base} · ${tag} · ${data.stats}`;
+    }
+    if (data.renderer === 'software' && videoModeSelect?.value?.startsWith('webgpu')) {
+      setCheck('webgpu', 'FALLBACK (SOFTWARE)', 'warn');
+      if (playerWarning) {
+        playerWarning.textContent = 'Slow Software Renderer active (no hardware WebGPU adapter). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan, then relaunch Chrome for full-speed 60 FPS GameCube emulation.';
+      }
+    } else if (data.gpuInfo && playerWarning && emulatorMounted && !data.notice) {
+      playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
     }
   } else if (data.type === 'gamecube:error') {
     if (playerWarning) {
@@ -487,8 +508,34 @@ function setCheck(name, label, state) {
 
 setCheck('secure', window.isSecureContext ? 'READY' : 'NEEDS HTTPS', window.isSecureContext ? 'ok' : 'warn');
 setCheck('isolation', window.crossOriginIsolated ? 'READY' : 'HEADERS NEEDED', window.crossOriginIsolated ? 'ok' : 'warn');
-setCheck('webgpu', navigator.gpu ? 'AVAILABLE' : 'NOT DETECTED', navigator.gpu ? 'ok' : 'warn');
+setCheck('webgpu', navigator.gpu ? 'CHECKING GPU…' : 'NOT DETECTED', 'warn');
 setCheck('gamepad', 'CONNECT A CONTROLLER', 'warn');
+
+(async () => {
+  if (!navigator.gpu) {
+    webgpuHardwareAvailable = false;
+    return;
+  }
+  try {
+    let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!adapter) adapter = await navigator.gpu.requestAdapter();
+    if (!adapter) {
+      webgpuHardwareAvailable = false;
+      setCheck('webgpu', 'NO GPU ADAPTER (ENABLE VULKAN)', 'warn');
+      if (playerWarning && !emulatorMounted) {
+        playerWarning.textContent = 'WebGPU has no hardware GPU adapter in this browser (software mode is slow). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan for 60 FPS GameCube emulation.';
+      }
+      return;
+    }
+    const isFallback = Boolean(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
+    webgpuHardwareAvailable = !isFallback;
+    const gpuName = [adapter.info?.vendor, adapter.info?.device || adapter.info?.architecture].filter(Boolean).join(' ').toUpperCase();
+    setCheck('webgpu', isFallback ? 'SOFTWARE FALLBACK' : (gpuName ? `HARDWARE · ${gpuName}` : 'HARDWARE READY'), isFallback ? 'warn' : 'ok');
+  } catch {
+    webgpuHardwareAvailable = false;
+    setCheck('webgpu', 'ADAPTER ERROR', 'warn');
+  }
+})();
 
 function checkGamepads() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];

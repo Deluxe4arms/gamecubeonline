@@ -27,16 +27,22 @@ let gpuPromise = null;
 export function initGPU() {
   if (gpuPromise) return gpuPromise;
   gpuPromise = (async () => {
-    if (!navigator.gpu) throw new Error('This browser has no WebGPU (navigator.gpu is missing).');
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) throw new Error('WebGPU is present but no graphics adapter was offered.');
-    const features = [];
-    if (adapter.features.has('dual-source-blending')) features.push('dual-source-blending');
-    const device = await adapter.requestDevice({ requiredFeatures: features });
-    const info = adapter.info || {};
-    return { adapter, device, dualSrc: features.includes('dual-source-blending'),
-      info: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '',
-        isFallbackAdapter: !!(info.isFallbackAdapter ?? adapter.isFallbackAdapter) } };
+    try {
+      if (!navigator.gpu) throw new Error('This browser has no WebGPU (navigator.gpu is missing).');
+      let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) throw new Error('WebGPU is present but no graphics adapter was offered.');
+      const features = [];
+      if (adapter.features.has('dual-source-blending')) features.push('dual-source-blending');
+      const device = await adapter.requestDevice({ requiredFeatures: features });
+      const info = adapter.info || {};
+      return { adapter, device, dualSrc: features.includes('dual-source-blending'),
+        info: { vendor: info.vendor || '', architecture: info.architecture || '', device: info.device || '', description: info.description || '',
+          isFallbackAdapter: !!(info.isFallbackAdapter ?? adapter.isFallbackAdapter) } };
+    } catch (err) {
+      gpuPromise = null;
+      throw err;
+    }
   })();
   return gpuPromise;
 }

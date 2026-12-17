@@ -134,4 +134,25 @@ if (isEmbedded) {
     }
   };
   announceReady();
+
+  // Periodically relay active renderer, GPU adapter, and FPS/speed to the parent site.
+  let lastStatusKey = '';
+  setInterval(() => {
+    const renderer = document.getElementById('renderer')?.value || '';
+    const statsText = (document.getElementById('stats')?.textContent || '').trim();
+    const gpuText = (document.getElementById('gpuinfo')?.textContent || '').trim();
+    const noticeEl = document.getElementById('notice');
+    const noticeText = noticeEl && !noticeEl.classList.contains('gone') ? noticeEl.textContent.trim() : '';
+    const key = `${renderer}|${statsText}|${gpuText}|${noticeText}`;
+    if (key !== lastStatusKey) {
+      lastStatusKey = key;
+      notifyParent({
+        type: 'gamecube:status',
+        renderer,
+        stats: statsText,
+        gpuInfo: gpuText,
+        notice: noticeText
+      });
+    }
+  }, 1000);
 }
