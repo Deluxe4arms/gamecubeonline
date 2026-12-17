@@ -1,4 +1,4 @@
-# Mr. D — GameCube Emulation
+# Mr. D — GameCube Emulation Arcade
 
 A browser GameCube emulator launcher powered by `alishobeiri/gamecube-webgpu` (Dolphin + WebGPU). Visitors provide their own authorized GameCube disc images locally in the browser.
 
