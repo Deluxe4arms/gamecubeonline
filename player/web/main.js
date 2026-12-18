@@ -108,35 +108,85 @@ addEventListener('keyup', (e) => {
 });
 addEventListener('blur', () => { held.clear(); shift = false; fromTouch.fill(0); keyboardToPad(); });
 
-// Game controllers (standard mapping: Xbox / PlayStation / Switch Pro layout). Buttons by position:
-// bottom = A, left = B, right = X, top = Y; RB / LB = Z; LT / RT = analog L / R (click at 90 %);
-// Start / Options = Start; left stick = control stick; right stick = C-stick; D-pad = D-pad.
+// Game controllers (universal mapping: Xbox wired/Bluetooth, PlayStation, Switch Pro, Steam Deck,
+// and unmapped Linux/USB pads). Merges all connected controllers into Port 1 and maps all center
+// Start/Menu/Options/Select/View/Home/Share buttons to GameCube Start so Start works everywhere.
 const DEAD = 0.12;
 function stick(x, y, l, r, u, d) {
   const m = Math.hypot(x, y);
   if (m < DEAD) return;
   const k = Math.min(1, (m - DEAD) / (1 - DEAD)) / m;  // radial dead zone, rescaled to full range
   x *= k; y *= k;
-  fromPad[idx[l]] = Math.max(0, -x); fromPad[idx[r]] = Math.max(0, x);
-  fromPad[idx[u]] = Math.max(0, -y); fromPad[idx[d]] = Math.max(0, y);
+  fromPad[idx[l]] = Math.max(fromPad[idx[l]], Math.max(0, -x));
+  fromPad[idx[r]] = Math.max(fromPad[idx[r]], Math.max(0, x));
+  fromPad[idx[u]] = Math.max(fromPad[idx[u]], Math.max(0, -y));
+  fromPad[idx[d]] = Math.max(fromPad[idx[d]], Math.max(0, y));
 }
+const rawTriggerReady = new Map();
 let padName = '';
 function pollGamepads() {
-  const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected);
-  const name = gp ? gp.id.replace(/\s*\(.*\)\s*/g, ' ').trim() : '';
+  const pads = [...(navigator.getGamepads?.() || [])].filter((g) => g && g.connected);
+  const name = pads.map((g) => g.id.replace(/\s*\(.*\)\s*/g, ' ').trim()).filter(Boolean).join(' + ');
   if (name !== padName) { padName = name; $('padinfo').textContent = name ? `Game controller: ${name}` : ''; }
-  if (!gp) { if (fromPad.some((v) => v)) { fromPad.fill(0); commit(); } return; }
+  if (!pads.length) { if (fromPad.some((v) => v)) { fromPad.fill(0); commit(); } return; }
   const prev = fromPad.slice();
   fromPad.fill(0);
-  const b = (i) => gp.buttons[i] ? gp.buttons[i].value : 0;
-  const on = (i) => (gp.buttons[i] && gp.buttons[i].pressed ? 1 : 0);
-  fromPad[idx.A] = on(0); fromPad[idx.B] = on(2); fromPad[idx.X] = on(1); fromPad[idx.Y] = on(3);
-  fromPad[idx.Z] = Math.max(on(4), on(5)); fromPad[idx.Start] = on(9);
-  fromPad[idx.LA] = b(6); fromPad[idx.RA] = b(7);
-  fromPad[idx.L] = b(6) > 0.9 ? 1 : 0; fromPad[idx.R] = b(7) > 0.9 ? 1 : 0;
-  fromPad[idx.DU] = on(12); fromPad[idx.DD] = on(13); fromPad[idx.DL] = on(14); fromPad[idx.DR] = on(15);
-  stick(gp.axes[0] || 0, gp.axes[1] || 0, 'ML', 'MR', 'MU', 'MD');
-  stick(gp.axes[2] || 0, gp.axes[3] || 0, 'CL', 'CR', 'CU', 'CD');
+  const setMax = (k, v) => { if (v > fromPad[idx[k]]) fromPad[idx[k]] = v; };
+  for (const gp of pads) {
+    const b = (i) => (gp.buttons[i] ? gp.buttons[i].value : 0);
+    const on = (i) => (gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5) ? 1 : 0);
+    if (gp.mapping === 'standard') {
+      setMax('A', on(0)); setMax('B', on(2)); setMax('X', on(1)); setMax('Y', on(3));
+      setMax('Z', Math.max(on(4), on(5)));
+      // Map Start/Menu (9), View/Back/Select (8), Home/Guide (16), and Xbox Series Share (17) to Start
+      // so firmware/driver shifts (e.g. Xbox 045e:0b13 over Bluetooth) always trigger Start.
+      setMax('Start', Math.max(on(9), on(8), on(16), on(17)));
+      const la = b(6), ra = b(7);
+      setMax('LA', la); setMax('RA', ra);
+      setMax('L', la > 0.9 ? 1 : 0); setMax('R', ra > 0.9 ? 1 : 0);
+      setMax('DU', on(12)); setMax('DD', on(13)); setMax('DL', on(14)); setMax('DR', on(15));
+      stick(gp.axes[0] || 0, gp.axes[1] || 0, 'ML', 'MR', 'MU', 'MD');
+      stick(gp.axes[2] || 0, gp.axes[3] || 0, 'CL', 'CR', 'CU', 'CD');
+    } else {
+      // Unmapped / raw Linux evdev controllers (xpad, xone, hid-generic Xbox Bluetooth, generic USB).
+      const isRawXboxBt = /xbox|045e/i.test(gp.id || '') && gp.buttons.length >= 15;
+      if (isRawXboxBt) {
+        setMax('A', on(0)); setMax('B', on(3)); setMax('X', on(1)); setMax('Y', on(4));
+        setMax('Z', Math.max(on(6), on(7)));
+        setMax('Start', Math.max(on(11), on(10), on(12), on(15), on(9), on(8)));
+      } else {
+        setMax('A', on(0)); setMax('B', on(2)); setMax('X', on(1)); setMax('Y', on(3));
+        setMax('Z', Math.max(on(4), on(5)));
+        setMax('Start', Math.max(on(7), on(6), on(9), on(8), on(11), on(10)));
+      }
+      if (gp.axes.length >= 6) {
+        const ltAxis = isRawXboxBt ? gp.axes[5] : gp.axes[2];
+        const rtAxis = isRawXboxBt ? gp.axes[4] : gp.axes[5];
+        const padKey = `${gp.index}:${gp.id}`;
+        let ready = rawTriggerReady.get(padKey);
+        if (!ready) { ready = { l: false, r: false }; rawTriggerReady.set(padKey, ready); }
+        if (ltAxis !== 0) ready.l = true;
+        if (rtAxis !== 0) ready.r = true;
+        const la = ready.l ? Math.max(0, Math.min(1, (ltAxis + 1) / 2)) : 0;
+        const ra = ready.r ? Math.max(0, Math.min(1, (rtAxis + 1) / 2)) : 0;
+        setMax('LA', la); setMax('RA', ra);
+        setMax('L', la > 0.9 ? 1 : 0); setMax('R', ra > 0.9 ? 1 : 0);
+        stick(gp.axes[0] || 0, gp.axes[1] || 0, 'ML', 'MR', 'MU', 'MD');
+        const cx = isRawXboxBt ? (gp.axes[2] || 0) : (gp.axes[3] || 0);
+        const cy = isRawXboxBt ? (gp.axes[3] || 0) : (gp.axes[4] || 0);
+        stick(cx, cy, 'CL', 'CR', 'CU', 'CD');
+      } else {
+        stick(gp.axes[0] || 0, gp.axes[1] || 0, 'ML', 'MR', 'MU', 'MD');
+        stick(gp.axes[2] || 0, gp.axes[3] || 0, 'CL', 'CR', 'CU', 'CD');
+      }
+      const hx = gp.axes.length >= 8 ? (gp.axes[6] || 0) : 0;
+      const hy = gp.axes.length >= 8 ? (gp.axes[7] || 0) : 0;
+      setMax('DU', Math.max(on(12), hy < -0.5 ? 1 : 0));
+      setMax('DD', Math.max(on(13), hy > 0.5 ? 1 : 0));
+      setMax('DL', Math.max(on(14), hx < -0.5 ? 1 : 0));
+      setMax('DR', Math.max(on(15), hx > 0.5 ? 1 : 0));
+    }
+  }
   // React to a new mapped press, not just connecting a controller or minor stick drift.
   if (fromPad.some((v, i) => v > 0.25 && prev[i] <= 0.25))
     dispatchEvent(new Event('gcw:physical-input'));
