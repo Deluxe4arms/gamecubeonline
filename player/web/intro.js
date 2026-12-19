@@ -8,13 +8,14 @@ let chosen = null;      // { file: Blob | null, name, url?, handle? }
 let busy = false;
 
 // ---- the 3D console ----
-import { createConsole } from './console3d.js';
 import { coverFor } from './covers.js';
 import { unlockAudio } from '../audio/audio.js';
 const isEmbedMode = new URLSearchParams(location.search).get('embed') === '1';
 const gc = isEmbedMode
   ? Promise.resolve(null)
-  : createConsole($('scene'), { onPower: powerOn, onConsole: () => explain(), tag: $('powertag') }).catch((e) => { console.error(e); return null; });
+  : import('./console3d.js')
+      .then(({ createConsole }) => createConsole($('scene'), { onPower: powerOn, onConsole: () => explain(), tag: $('powertag') }))
+      .catch((e) => { console.error(e); return null; });
 
 // ---- remembered discs (file handles kept in IndexedDB; Chrome and Edge only) ----
 const db = new Promise((res) => {
@@ -55,7 +56,7 @@ function makeItem(it, i) {
   b.addEventListener('click', (e) => { if (!dragged) activate(i, e); });
   if (it.handle) {
     const x = document.createElement('span'); x.className = 'x'; x.textContent = '×'; x.title = 'Forget this disc';
-    x.addEventListener('click', async (e) => { e.stopPropagation(); await forget(it.name); fillShelf(); });
+    x.addEventListener('click', async (e) => { e.stopPropagation(); await forget(it.name); if (!isEmbedMode) fillShelf(); });
     b.appendChild(x);
   }
   return b;
@@ -468,7 +469,7 @@ function chime() {
   } catch { /* no sound */ }
 }
 
-fillShelf();
+if (!isEmbedMode) fillShelf();
 
 // ---- on-screen controller for touch screens (shown in the play view) ----
 {

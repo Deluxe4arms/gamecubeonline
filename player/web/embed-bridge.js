@@ -23,6 +23,14 @@ const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 
 if (IS_IPAD_OR_IOS) {
   document.getElementById('file')?.removeAttribute('accept');
+  if (!isEmbedded) {
+    const irEl = document.getElementById('ir');
+    const dualEl = document.getElementById('dual');
+    const cpuEl = document.getElementById('cpu');
+    if (irEl && !params.has('ir')) irEl.value = '1';
+    if (dualEl && !params.has('dual')) dualEl.checked = false;
+    if (cpuEl && !params.has('cpu')) cpuEl.value = '5';
+  }
 }
 
 // Keep the screen awake during gameplay for all visitors (Wake Lock + silent video fallback in standalone mode).

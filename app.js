@@ -62,13 +62,25 @@ if (IS_IPAD_OR_IOS && fileInput) {
 }
 
 const VIDEO_MODE_PARAMS = {
+  webgpu_1x: { renderer: 'webgpu', ir: '1', dual: '0' },
   webgpu_2x: { renderer: 'webgpu', ir: '2', dual: '1' },
   webgpu_3x: { renderer: 'webgpu', ir: '3', dual: '1' },
   webgpu_4x: { renderer: 'webgpu', ir: '4', dual: '1' }
 };
 
 if (videoModeSelect) {
-  videoModeSelect.value = 'webgpu_2x';
+  if (IS_IPAD_OR_IOS) {
+    // On iPadOS / iOS, inject and default to Low-RAM 1x Native (cuts Metal RAM by 75%)
+    // and Single-Core Cached Interpreter (avoids WebKit dynamic WASM module RAM spikes).
+    const ipadOpt = document.createElement('option');
+    ipadOpt.value = 'webgpu_1x';
+    ipadOpt.textContent = 'GameCube 1× (iPad Low-RAM Mode)';
+    videoModeSelect.insertBefore(ipadOpt, videoModeSelect.firstChild);
+    videoModeSelect.value = 'webgpu_1x';
+    if (cpuModeSelect) cpuModeSelect.value = '5_single';
+  } else {
+    videoModeSelect.value = 'webgpu_2x';
+  }
 }
 
 let emulatorReady = false;
@@ -299,11 +311,12 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const mode = videoModeSelect?.value || 'webgpu_2x';
-  const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS.webgpu_2x;
-  const cpuSel = cpuModeSelect?.value || '6';
+  const defaultMode = IS_IPAD_OR_IOS ? 'webgpu_1x' : 'webgpu_2x';
+  const mode = videoModeSelect?.value || defaultMode;
+  const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
+  const cpuSel = cpuModeSelect?.value || (IS_IPAD_OR_IOS ? '5_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
-  const dual = cpuSel.endsWith('_single') ? '0' : cfg.dual;
+  const dual = (IS_IPAD_OR_IOS || cpuSel.endsWith('_single')) ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
     renderer: cfg.renderer,
@@ -314,12 +327,11 @@ function getEmulatorSrc() {
   // Compute jitoff bitmask across ALL video modes:
   // - Bit 128 is ALWAYS on (accurate 32-byte FIFO hand-over instead of 256-byte batching)
   //   to prevent GFX FIFO Unknown Opcode desyncs across 2x/3x/4x and iPadOS/desktop.
-  // - iPadOS/iOS WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 384 MiB heap.
-  // Keeping region compiler & EABI shortcuts enabled in 6_single preserves fast speed in Single Core.
+  // - iPadOS/iOS WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 320 MiB heap floor.
   const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
   if (IS_IPAD_OR_IOS) {
-    q.set('mem', '384');
+    q.set('mem', '320');
   }
   return `player/?${q.toString()}`;
 }
@@ -499,9 +511,13 @@ if (cpuModeSelect) {
   cpuModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
-// Pre-warm the emulator iframe + WASM GPU core immediately on page load so
-// selecting a GameCube disc boots instantaneously.
-preloadEmulatorInBackground(false);
+// Pre-warm the emulator iframe on desktop for instant boot; on iPadOS/iOS skip preloading
+// so Safari keeps idle RAM minimal until the user actually selects a game.
+if (!IS_IPAD_OR_IOS) {
+  preloadEmulatorInBackground(false);
+} else if (playerWarning) {
+  playerWarning.textContent = 'iPad Low-RAM mode ready (320 MiB heap, 1× Metal RAM, Single Thread) — select a GameCube disc to start.';
+}
 
 if (fileInput) {
   fileInput.addEventListener('change', () => {

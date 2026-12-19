@@ -10,7 +10,13 @@ const OP = { INIT: 1, TEX_CREATE: 2, TEX_LOAD: 3, TEX_DESTROY: 4, TEX_COPY: 5, V
 
 const VS_SIZE = 4112, VS_SLOT = 4352, VS_BIND = 4144;   // Dolphin's block + our 32-byte trailer
 const PS_SIZE = 1536, PS_SLOT = 1536;
-const UNIFORM_CHUNK = 2 * 1024 * 1024, VERTEX_CHUNK = 4 * 1024 * 1024, INDEX_CHUNK = 1024 * 1024;
+const IS_LOW_RAM_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches);
+const UNIFORM_CHUNK = IS_LOW_RAM_TOUCH ? 512 * 1024 : 2 * 1024 * 1024;
+const VERTEX_CHUNK = IS_LOW_RAM_TOUCH ? 1024 * 1024 : 4 * 1024 * 1024;
+const INDEX_CHUNK = IS_LOW_RAM_TOUCH ? 256 * 1024 : 1024 * 1024;
+const MAX_TEX_GROUPS = IS_LOW_RAM_TOUCH ? 512 : 4000;
 
 const SRC_FACTOR = ['zero', 'one', 'dst', 'one-minus-dst', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
 const DST_FACTOR = ['zero', 'one', 'src', 'one-minus-src', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
@@ -116,12 +122,33 @@ export class GpuRenderer {
     this.nearest = d.createSampler({});
     this.clearPipelines = new Map(); this.copyPipelines = new Map(); this.blitPipelines = new Map();
     this.scratch = new Uint8Array(256); this.scratchF = new Float32Array(this.scratch.buffer); this.scratchU = new Uint32Array(this.scratch.buffer);
+    this.copyBuf = new Uint8Array(IS_LOW_RAM_TOUCH ? 256 * 1024 : 64 * 1024);
     this.onPresent = null;
     this.running = true;
     this.armWait();
   }
 
-  destroy() { this.running = false; try { this.ctx.unconfigure(); } catch (e) { /* ignore */ } }
+  copySlice(ptr, size) {
+    if (size > this.copyBuf.byteLength) {
+      let next = this.copyBuf.byteLength || 65536;
+      while (next < size) next *= 2;
+      this.copyBuf = new Uint8Array(next);
+    }
+    this.copyBuf.set(this.u8.subarray(ptr, ptr + size), 0);
+    return new Uint8Array(this.copyBuf.buffer, 0, size);
+  }
+
+  destroy() {
+    this.running = false;
+    try { this.ctx.unconfigure(); } catch (e) { /* ignore */ }
+    try { this.efbColor?.destroy(); this.efbDepth?.destroy(); } catch (e) { /* ignore */ }
+    try { this.dummy?.destroy(); this.zeroBuffer?.destroy(); } catch (e) { /* ignore */ }
+    for (const t of this.textures.values()) { try { t.gpu?.destroy(); } catch (e) { /* ignore */ } }
+    for (const pool of [this.uniforms, this.vertices, this.indices]) {
+      for (const c of pool.list) { try { c.buffer?.destroy(); } catch (e) { /* ignore */ } }
+    }
+    this.textures.clear(); this.texGroups.clear();
+  }
 
   // ---------------------------------------------------------------- draining the ring
   armWait() {   // wake up as soon as the core writes something, without waiting for the next animation frame
@@ -156,7 +183,7 @@ export class GpuRenderer {
   write(buffer, offset, ptr, size) {   // copy `size` bytes at byte address `ptr` of the WASM heap into a GPU buffer
     size = (size + 3) & ~3;
     if (this.sabOk) { try { this.device.queue.writeBuffer(buffer, offset, this.u8, ptr, size); return; } catch (e) { this.sabOk = false; } }
-    this.device.queue.writeBuffer(buffer, offset, this.u8.slice(ptr, ptr + size));
+    this.device.queue.writeBuffer(buffer, offset, this.copySlice(ptr, size));
   }
   ensureEfb() {
     if (this.efbColor) return;
@@ -232,7 +259,8 @@ export class GpuRenderer {
         this.flush();
         this.efbW = u32[p]; this.efbH = u32[p + 1]; this.scale = u32[p + 2] || 1;
         if (u32[p + 3] !== VS_SIZE || u32[p + 4] !== PS_SIZE) this.log(`constant block size mismatch: vs ${u32[p + 3]} (want ${VS_SIZE}), ps ${u32[p + 4]} (want ${PS_SIZE})`);
-        this.efbColor = null; this.ensureEfb();
+        try { this.efbColor?.destroy(); this.efbDepth?.destroy(); } catch (e) { /* ignore */ }
+        this.efbColor = null; this.efbDepth = null; this.ensureEfb();
         this.log(`WebGPU renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
       }
@@ -249,7 +277,7 @@ export class GpuRenderer {
         if (t.used === this.serial) this.flush();   // earlier draws in this batch must see the old contents
         const dst = { texture: t.gpu, mipLevel: level, origin: [0, y] }, layout = { offset: (p + 7) * 4, bytesPerRow: rowLen * 4, rowsPerImage: rows };
         if (this.sabOk) { try { this.device.queue.writeTexture(dst, this.u8, layout, [w, rows]); break; } catch (e) { this.sabOk = false; } }
-        this.device.queue.writeTexture(dst, this.u8.slice((p + 7) * 4, (p + 7) * 4 + size), { bytesPerRow: rowLen * 4, rowsPerImage: rows }, [w, rows]);
+        this.device.queue.writeTexture(dst, this.copySlice((p + 7) * 4, size), { bytesPerRow: rowLen * 4, rowsPerImage: rows }, [w, rows]);
         break;
       }
       case OP.TEX_COPY: {
@@ -325,7 +353,7 @@ export class GpuRenderer {
     }
     let tg = this.texGroups.get(tkey);
     if (!tg) {
-      if (this.texGroups.size > 4000) this.texGroups.clear();
+      if (this.texGroups.size > MAX_TEX_GROUPS) this.texGroups.clear();
       const entries = [];
       for (let i = 0; i < 8; i++) { entries.push({ binding: i, resource: views[i] }); entries.push({ binding: 8 + i, resource: samps[i] }); }
       tg = this.device.createBindGroup({ layout: this.gxLayout1, entries });
