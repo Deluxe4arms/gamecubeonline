@@ -309,6 +309,8 @@ class Instance {
     this.cmd('set speed ' + ($('uncap').checked ? 0 : 1));
     Atomics.store(this.u32, (this.shared + S.JIT_OFF) >> 2, params.has('jitoff') ? Number(params.get('jitoff')) : defaultJitOff());
     this.meas = null; this.speedAvg = null; this.pending = null;
+    this._lastFreezeFrames = 0; this._lastFreezeEmu = 0; this._lastFreezeAt = 0;
+    freezeBannerShown = false;
     // release a core that is waiting for a frame go-ahead, so it can stop
     this.releaseFrameWait();
     this.worker.postMessage({ t: 'file', file, name });
@@ -368,6 +370,11 @@ class Instance {
       } catch (glErr) {
         throw new Error(`${webgpuErr.message} WebGL2 fallback also failed: ${glErr.message}`);
       }
+    }
+    if (this.gpu) {
+      this.gpu.onDeviceLost = (reason) => {
+        if (!fellBack) fallBack(`GPU reset (${reason}).`);
+      };
     }
     if (comparing()) this.gpu.onPresent = () => {   // keep a copy of the picture, hold the core until it is compared
       if (!this.cap) { this.cap = document.createElement('canvas'); this.cap.width = 640; this.cap.height = 480; this.cap2d = this.cap.getContext('2d', { willReadFrequently: true }); }
@@ -762,10 +769,48 @@ function sampleSpeed(now) {   // one 'game_running' event per game, after 20 s o
     cpu: $('cpu').value, jitoff: params.has('jitoff') ? params.get('jitoff') : defaultJitOff(), memory_mib: j.heap.byteLength / 1048576,
     gpu_vendor: g?.gpuInfo?.vendor || '', gpu_architecture: g?.gpuInfo?.architecture || '', touch: matchMedia('(pointer:coarse)').matches });
 }
+let freezeBannerShown = false;
+function showFreezeRecovery(detail) {
+  if (freezeBannerShown || $('cpu').value === '5') return;
+  freezeBannerShown = true;
+  let n = $('notice');
+  if (!n) { n = document.createElement('div'); n.id = 'notice'; $('stage').appendChild(n); }
+  n.innerHTML = `${detail} <button id="safe-cpu-recover" type="button" style="margin-left:8px;padding:4px 10px;border-radius:8px;background:#f59e0b;color:#111;border:0;font-weight:700;cursor:pointer;">🛡 Safe CPU Mode</button>`;
+  n.style.pointerEvents = 'auto';
+  n.classList.remove('gone');
+  clearTimeout(n.timer);
+  $('safe-cpu-recover')?.addEventListener('click', () => {
+    n.classList.add('gone');
+    if (window.gcwRequestSafeCpu) {
+      window.gcwRequestSafeCpu();
+    } else {
+      $('cpu').value = '5';
+      $('dual').checked = false;
+      if (current) load(current.file, current.name);
+    }
+  }, { once: true });
+}
+function checkGameplayFreeze(now) {
+  if (freezeBannerShown || snapshotBusy) return;
+  const g = gameInstance();
+  if (!g?.ready || g.state() !== 2 || g.shown() < 30) return;
+  const emu = new DataView(g.heap).getFloat64(g.shared + S.EMU_SECONDS, true);
+  const frames = g.shown();
+  if (g._lastFreezeFrames !== frames || g._lastFreezeEmu !== emu) {
+    g._lastFreezeFrames = frames;
+    g._lastFreezeEmu = emu;
+    g._lastFreezeAt = now;
+    return;
+  }
+  if (g._lastFreezeAt && now - g._lastFreezeAt > 5000) {
+    showFreezeRecovery('Game froze (CPU/JIT stall detected).');
+  }
+}
 function tick(now) {
   requestAnimationFrame(tick);
   sampleSpeed(now);
   watchGpu(now);
+  checkGameplayFreeze(now);
   for (const i of instances) {
     if (!i.ready) continue;
     if (i.backend === 'software') i.drawSoftware();

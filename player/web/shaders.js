@@ -319,11 +319,11 @@ fn idot4(x: vec4i, y: vec4i) -> i32 { let t = x * y; return t.x + t.y + t.z + t.
 
 fn sampleTexFast(t: texture_2d<f32>, s: sampler, uv: vec2i, ddx: vec2f, ddy: vec2f, texDims: vec2i, tm0: u32) -> vec4f {
   // Single-instruction hardware TMU texture sampling (3x-5x faster on Apple Metal iPad/iPhone & mobile GPUs
-  // vs software 4x textureLoad + 8x integer modulo).
+  // vs software 4x textureLoad + 8x integer modulo). Clamp lodBias exponent so exp2 never overflows to Inf/NaN.
   let size = vec2f(max(texDims, vec2i(1)) * 128);
   let c = vec2f(uv) / size;
   let lodBias = extractBits(i32(tm0), 8u, 16u);
-  let lodscale = select(1.0, exp2(f32(lodBias) / 256.0), lodBias != 0);
+  let lodscale = select(1.0, exp2(clamp(f32(lodBias) / 256.0, -16.0, 16.0)), lodBias != 0);
   let gx = ddx / size * lodscale;
   let gy = ddy / size * lodscale;
   return textureSampleGrad(t, s, c, gx, gy);
@@ -453,49 +453,57 @@ struct FOut {
   var duvdx: array<vec2f, 8>;
   var duvdy: array<vec2f, 8>;
   if ((ps.genmode & 15u) > 0u) {
-    let st = select(in.tex0.xy, in.tex0.xy / in.tex0.z, in.tex0.z != 0.0);
+    var st = in.tex0.xy;
+    if (in.tex0.z != 0.0) { st = in.tex0.xy / in.tex0.z; }
     fuv[0] = st * vec2f(ps.texdims[0].zw * 128);
     fixuv[0] = vec2i(clamp(fuv[0], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[0] = dpdx(fuv[0]); duvdy[0] = dpdy(fuv[0]);
   }
   if ((ps.genmode & 15u) > 1u) {
-    let st = select(in.tex1.xy, in.tex1.xy / in.tex1.z, in.tex1.z != 0.0);
+    var st = in.tex1.xy;
+    if (in.tex1.z != 0.0) { st = in.tex1.xy / in.tex1.z; }
     fuv[1] = st * vec2f(ps.texdims[1].zw * 128);
     fixuv[1] = vec2i(clamp(fuv[1], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[1] = dpdx(fuv[1]); duvdy[1] = dpdy(fuv[1]);
   }
   if ((ps.genmode & 15u) > 2u) {
-    let st = select(in.tex2.xy, in.tex2.xy / in.tex2.z, in.tex2.z != 0.0);
+    var st = in.tex2.xy;
+    if (in.tex2.z != 0.0) { st = in.tex2.xy / in.tex2.z; }
     fuv[2] = st * vec2f(ps.texdims[2].zw * 128);
     fixuv[2] = vec2i(clamp(fuv[2], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[2] = dpdx(fuv[2]); duvdy[2] = dpdy(fuv[2]);
   }
   if ((ps.genmode & 15u) > 3u) {
-    let st = select(in.tex3.xy, in.tex3.xy / in.tex3.z, in.tex3.z != 0.0);
+    var st = in.tex3.xy;
+    if (in.tex3.z != 0.0) { st = in.tex3.xy / in.tex3.z; }
     fuv[3] = st * vec2f(ps.texdims[3].zw * 128);
     fixuv[3] = vec2i(clamp(fuv[3], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[3] = dpdx(fuv[3]); duvdy[3] = dpdy(fuv[3]);
   }
   if ((ps.genmode & 15u) > 4u) {
-    let st = select(in.tex4.xy, in.tex4.xy / in.tex4.z, in.tex4.z != 0.0);
+    var st = in.tex4.xy;
+    if (in.tex4.z != 0.0) { st = in.tex4.xy / in.tex4.z; }
     fuv[4] = st * vec2f(ps.texdims[4].zw * 128);
     fixuv[4] = vec2i(clamp(fuv[4], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[4] = dpdx(fuv[4]); duvdy[4] = dpdy(fuv[4]);
   }
   if ((ps.genmode & 15u) > 5u) {
-    let st = select(in.tex5.xy, in.tex5.xy / in.tex5.z, in.tex5.z != 0.0);
+    var st = in.tex5.xy;
+    if (in.tex5.z != 0.0) { st = in.tex5.xy / in.tex5.z; }
     fuv[5] = st * vec2f(ps.texdims[5].zw * 128);
     fixuv[5] = vec2i(clamp(fuv[5], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[5] = dpdx(fuv[5]); duvdy[5] = dpdy(fuv[5]);
   }
   if ((ps.genmode & 15u) > 6u) {
-    let st = select(in.tex6.xy, in.tex6.xy / in.tex6.z, in.tex6.z != 0.0);
+    var st = in.tex6.xy;
+    if (in.tex6.z != 0.0) { st = in.tex6.xy / in.tex6.z; }
     fuv[6] = st * vec2f(ps.texdims[6].zw * 128);
     fixuv[6] = vec2i(clamp(fuv[6], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[6] = dpdx(fuv[6]); duvdy[6] = dpdy(fuv[6]);
   }
   if ((ps.genmode & 15u) > 7u) {
-    let st = select(in.tex7.xy, in.tex7.xy / in.tex7.z, in.tex7.z != 0.0);
+    var st = in.tex7.xy;
+    if (in.tex7.z != 0.0) { st = in.tex7.xy / in.tex7.z; }
     fuv[7] = st * vec2f(ps.texdims[7].zw * 128);
     fixuv[7] = vec2i(clamp(fuv[7], vec2f(-2147483000.0), vec2f(2147483000.0)));
     duvdx[7] = dpdx(fuv[7]); duvdy[7] = dpdy(fuv[7]);

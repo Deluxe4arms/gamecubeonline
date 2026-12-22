@@ -163,9 +163,9 @@ export class WebGL2Renderer {
     this.lastSc0 = -1; this.lastSc1 = -1; this.lastSc2 = -1; this.lastSc3 = -1;
     this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1;
     this.lastVao = this.gxVao; this.boundVbo = this.vbo; this.gxVaoIbo = this.ibo;
-    this.lastTexMask = -1; this._spinCount = 0;
+    this.lastTexMask = -1; this._spinCount = 0; this._draining = false; this._waitPending = false;
     this.contextLost = false;
-    this._onContextLost = (e) => { e.preventDefault(); this.contextLost = true; this.stats.errors++; this.log('WebGL2 context lost (GPU reset)'); };
+    this._onContextLost = (e) => { e.preventDefault(); this.contextLost = true; this.stats.errors++; this.log('WebGL2 context lost (GPU reset)'); this.onDeviceLost?.('WebGL2 GPU context reset'); };
     this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
 
     // 1x1 white fallback texture + linear/nearest samplers
@@ -300,15 +300,17 @@ export class WebGL2Renderer {
   }
 
   armWait() {
-    if (!this.running || !Atomics.waitAsync) return;
+    if (!this.running || this._waitPending || !Atomics.waitAsync) return;
     const wIdx = (this.shared + S.CMD_W) >> 2;
     const rIdx = (this.shared + S.CMD_R) >> 2;
     const onWake = () => {
+      this._waitPending = false;
       if (!this.running) return;
       const more = this.drain(14);
       if (more) {
         this._spinCount = 0;
-        setTimeout(() => this.armWait(), 0);
+        this._waitPending = true;
+        setTimeout(() => { this._waitPending = false; this.armWait(); }, 0);
       } else {
         this.armWait();
       }
@@ -316,51 +318,60 @@ export class WebGL2Renderer {
     const curW = Atomics.load(this.i32, wIdx);
     if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) {
       this._spinCount = 0;
+      this._waitPending = true;
       setTimeout(onWake, 0);
       return;
     }
     const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
     if (res.async) {
       this._spinCount = 0;
+      this._waitPending = true;
       res.value.then(onWake);
     } else if (this._spinCount < 3) {
       this._spinCount++;
       onWake();
     } else {
       this._spinCount = 0;
+      this._waitPending = true;
       setTimeout(onWake, 0);
     }
   }
   frame() { this.drain(14); }
   drain(budgetMs) {
+    if (this._draining || this.contextLost) return false;
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
     if (!base) return false;
-    const t0 = performance.now();
-    let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+    this._draining = true;
     let more = false;
-    for (;;) {
-      const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
-      if (r === w) break;
-      const op = u32[base + r];
-      if (op === OP.WRAP) { r = 0; Atomics.store(u32, sh + (S.CMD_R >> 2), r); continue; }
-      const len = u32[base + r + 1];
-      try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
-      r += len;
-      Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if (op === OP.PRESENT) {
-        more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
-        break;
-      }
-      if ((++n & 31) === 0) {
-        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
-        if (performance.now() - t0 > budgetMs) {
+    try {
+      const t0 = performance.now();
+      let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+      for (;;) {
+        const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
+        if (r === w) break;
+        const op = u32[base + r];
+        if (op === OP.WRAP) { r = 0; Atomics.store(u32, sh + (S.CMD_R >> 2), r); continue; }
+        const len = u32[base + r + 1];
+        try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
+        r += len;
+        Atomics.store(u32, sh + (S.CMD_R >> 2), r);
+        if (op === OP.PRESENT) {
           more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
           break;
         }
+        if ((++n & 31) === 0) {
+          Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+          if (performance.now() - t0 > budgetMs) {
+            more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+            break;
+          }
+        }
       }
+      Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+    } finally {
+      this._draining = false;
     }
-    Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
     return more;
   }
 
@@ -493,6 +504,7 @@ export class WebGL2Renderer {
             gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
             this.blitProg = { prog, uRect: gl.getUniformLocation(prog, 'u_rect'), uFlipY: gl.getUniformLocation(prog, 'u_flipY') };
           }
+          setTimeout(() => { if (this.running && !this.contextLost) try { this.gxProgram(true); } catch {} }, 1500);
         } catch (_) {}
         this.log(`WebGL2 hardware renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
@@ -521,6 +533,7 @@ export class WebGL2Renderer {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, t.gl);
         this.boundTex[0] = t.gl;
+        this.lastTexMask = -1;
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, rowLen === w ? 0 : rowLen);
         gl.texSubImage2D(gl.TEXTURE_2D, level, 0, y, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, slice);
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
@@ -845,6 +858,7 @@ export class WebGL2Renderer {
     gl.bindSampler(0, copySam);
     this.boundTex[0] = srcEfb;
     this.boundSam[0] = copySam;
+    this.lastTexMask = -1;
 
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -887,6 +901,7 @@ export class WebGL2Renderer {
     gl.bindSampler(0, blitSam);
     this.boundTex[0] = srcGl;
     this.boundSam[0] = blitSam;
+    this.lastTexMask = -1;
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!toScreen) {

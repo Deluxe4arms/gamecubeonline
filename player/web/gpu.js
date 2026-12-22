@@ -16,8 +16,8 @@ const IS_LOW_RAM_TOUCH = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
 const UNIFORM_CHUNK = IS_LOW_RAM_TOUCH ? 512 * 1024 : 2 * 1024 * 1024;
 const VERTEX_CHUNK = IS_LOW_RAM_TOUCH ? 1024 * 1024 : 4 * 1024 * 1024;
 const INDEX_CHUNK = IS_LOW_RAM_TOUCH ? 256 * 1024 : 1024 * 1024;
-const MAX_TEX_GROUPS = IS_LOW_RAM_TOUCH ? 512 : 4000;
-const MAX_PIPELINES = IS_LOW_RAM_TOUCH ? 128 : 2000;
+const MAX_TEX_GROUPS = IS_LOW_RAM_TOUCH ? 1024 : 4000;
+const MAX_PIPELINES = IS_LOW_RAM_TOUCH ? 512 : 2000;
 
 const SRC_FACTOR = ['zero', 'one', 'dst', 'one-minus-dst', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
 const DST_FACTOR = ['zero', 'one', 'src', 'one-minus-src', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
@@ -97,6 +97,14 @@ export class GpuRenderer {
     this.stats = { draws: 0, frames: 0, pipelines: 0, textures: 0, errors: 0, drawsLast: 0 };
     this.sabOk = true;
     this.device.addEventListener('uncapturederror', (e) => { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGPU error: ' + e.error.message.slice(0, 600)); });
+    this.deviceLost = false;
+    this.device.lost?.then((info) => {
+      if (!this.running) return;
+      this.deviceLost = true;
+      this.stats.errors++;
+      this.log(`WebGPU device lost (${info?.reason || 'unknown'}): ${info?.message || ''}`);
+      this.onDeviceLost?.(info?.message || 'GPU device reset');
+    }).catch(() => {});
 
     const d = this.device;
     this.textures = new Map();
@@ -112,6 +120,7 @@ export class GpuRenderer {
     this.efbW = 0; this.efbH = 0; this.scale = 1;
     this.encoder = null; this.pass = null; this.serial = 1;
     this.vsSlot = null; this.psSlot = null; this.efbGen = 0; this._spinCount = 0;
+    this._draining = false; this._waitPending = false;
 
     this.gxLayout0 = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: VS_BIND } },
@@ -171,15 +180,17 @@ export class GpuRenderer {
 
   // ---------------------------------------------------------------- draining the ring
   armWait() {   // wake up the instant the core writes commands (zero 4ms setTimeout dead-time!)
-    if (!this.running || !Atomics.waitAsync) return;
+    if (!this.running || this._waitPending || !Atomics.waitAsync) return;
     const wIdx = (this.shared + S.CMD_W) >> 2;
     const rIdx = (this.shared + S.CMD_R) >> 2;
     const onWake = () => {
+      this._waitPending = false;
       if (!this.running) return;
       const more = this.drain(14);
       if (more) {
         this._spinCount = 0;
-        setTimeout(() => this.armWait(), 0);
+        this._waitPending = true;
+        setTimeout(() => { this._waitPending = false; this.armWait(); }, 0);
       } else {
         this.armWait();
       }
@@ -187,51 +198,60 @@ export class GpuRenderer {
     const curW = Atomics.load(this.i32, wIdx);
     if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) {
       this._spinCount = 0;
+      this._waitPending = true;
       setTimeout(onWake, 0);
       return;
     }
     const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
     if (res.async) {
       this._spinCount = 0;
+      this._waitPending = true;
       res.value.then(onWake);
     } else if (this._spinCount < 3) {
       this._spinCount++;
       onWake();
     } else {
       this._spinCount = 0;
+      this._waitPending = true;
       setTimeout(onWake, 0);
     }
   }
   frame() { this.drain(14); }
   drain(budgetMs) {
+    if (this._draining || this.deviceLost) return false;
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
     if (!base) return false;
-    const t0 = performance.now();
-    let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+    this._draining = true;
     let more = false;
-    for (;;) {
-      const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
-      if (r === w) break;
-      const op = u32[base + r];
-      if (op === OP.WRAP) { r = 0; Atomics.store(u32, sh + (S.CMD_R >> 2), r); continue; }
-      const len = u32[base + r + 1];
-      try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('renderer error in op ' + op + ': ' + (e.stack || e)); }
-      r += len;
-      Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if (op === OP.PRESENT) {
-        more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
-        break;
-      }
-      if ((++n & 31) === 0) {
-        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
-        if (performance.now() - t0 > budgetMs) {
+    try {
+      const t0 = performance.now();
+      let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+      for (;;) {
+        const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
+        if (r === w) break;
+        const op = u32[base + r];
+        if (op === OP.WRAP) { r = 0; Atomics.store(u32, sh + (S.CMD_R >> 2), r); continue; }
+        const len = u32[base + r + 1];
+        try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('renderer error in op ' + op + ': ' + (e.stack || e)); }
+        r += len;
+        Atomics.store(u32, sh + (S.CMD_R >> 2), r);
+        if (op === OP.PRESENT) {
           more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
           break;
         }
+        if ((++n & 31) === 0) {
+          Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+          if (performance.now() - t0 > budgetMs) {
+            more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+            break;
+          }
+        }
       }
+      Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+    } finally {
+      this._draining = false;
     }
-    Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
     return more;
   }
 
@@ -321,11 +341,12 @@ export class GpuRenderer {
         if (u32[p + 3] !== VS_SIZE || u32[p + 4] !== PS_SIZE) this.log(`constant block size mismatch: vs ${u32[p + 3]} (want ${VS_SIZE}), ps ${u32[p + 4]} (want ${PS_SIZE})`);
         try { this.efbColor?.destroy(); this.efbDepth?.destroy(); } catch (e) { /* ignore */ }
         this.efbColor = null; this.efbDepth = null; this.efbGen++; this.ensureEfb();
-        // Pre-warm primary WGSL shader modules during OP.INIT so the first frame doesn't hitch
+        // Pre-warm primary WGSL shader modules during OP.INIT so gameplay/effects don't hitch
         try {
           this.module(this.gpu.dualSrc, false);
           if (!this.blitModule) this.blitModule = this.device.createShaderModule({ code: BLIT_SHADER });
           if (!this.clearModule) this.clearModule = this.device.createShaderModule({ code: CLEAR_SHADER });
+          setTimeout(() => { if (this.running && !this.deviceLost) try { this.module(this.gpu.dualSrc, true); } catch {} }, 1500);
         } catch (e) { /* ignore */ }
         this.log(`WebGPU renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
@@ -390,7 +411,10 @@ export class GpuRenderer {
     for (let i = 0; i < 15; i++) key += ':' + u32[attrs + i];
     let pipeline = this.pipelines.get(key);
     if (!pipeline) {
-      if (this.pipelines.size >= MAX_PIPELINES) this.pipelines.clear();
+      if (this.pipelines.size >= MAX_PIPELINES) {
+        const oldest = this.pipelines.keys().next().value;
+        if (oldest !== undefined) this.pipelines.delete(oldest);
+      }
       pipeline = this.makePipeline(prim, cull, ds, bs, pixelDepth, stride, attrs);
       this.pipelines.set(key, pipeline);
       this.stats.pipelines++;
@@ -430,7 +454,10 @@ export class GpuRenderer {
     }
     let tg = this.texGroups.get(tkey);
     if (!tg) {
-      if (this.texGroups.size > MAX_TEX_GROUPS) this.texGroups.clear();
+      if (this.texGroups.size >= MAX_TEX_GROUPS) {
+        const oldest = this.texGroups.keys().next().value;
+        if (oldest !== undefined) this.texGroups.delete(oldest);
+      }
       const entries = [];
       for (let i = 0; i < 8; i++) { entries.push({ binding: i, resource: views[i] }); entries.push({ binding: 8 + i, resource: samps[i] }); }
       tg = this.device.createBindGroup({ layout: this.gxLayout1, entries });

@@ -390,7 +390,7 @@ vec4 sampleTexManual(sampler2D t, int levels, ivec2 uv, vec2 ddx, vec2 ddy, ivec
   vec2 size = vec2(max(texDims, ivec2(1)) * 128);
   vec2 c = vec2(uv) / size;
   int lodBias = (int(tm0) << 8) >> 16;
-  float lodscale = (lodBias != 0) ? exp2(float(lodBias) / 256.0) : 1.0;
+  float lodscale = (lodBias != 0) ? exp2(clamp(float(lodBias) / 256.0, -16.0, 16.0)) : 1.0;
   vec2 gx = ddx / size * lodscale;
   vec2 gy = ddy / size * lodscale;
   return textureGrad(t, c, gx, gy);

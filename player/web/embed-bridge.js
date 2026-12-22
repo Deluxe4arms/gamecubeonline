@@ -177,6 +177,9 @@ if (isEmbedded) {
   window.gcwOnError = (message) => {
     notifyParent({ type: 'gamecube:error', message });
   };
+  window.gcwRequestSafeCpu = () => {
+    notifyParent({ type: 'gamecube:switch-safe-cpu' });
+  };
 
   // Add Save, Load, Slot, and Aspect-Ratio controls to the fullscreen corner bar.
   const mainSlot = document.getElementById('slot');
