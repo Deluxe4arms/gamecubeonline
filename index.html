@@ -163,6 +163,17 @@
               <option value="5_single">Cached Interpreter · Single Core (Max Compat)</option>
             </select>
           </label>
+          <label class="mode-picker" for="mem-mode">
+            <span>Memory Budget (iPad / 3D Games)</span>
+            <select id="mem-mode">
+              <option value="auto" selected>Auto (iPad 384 MiB · Desktop 640 MiB+)</option>
+              <option value="384">384 MiB (iPad Recommended)</option>
+              <option value="448">448 MiB (Heavy 3D Games — LEGO Star Wars)</option>
+              <option value="352">352 MiB (iPhone Safe)</option>
+              <option value="320">320 MiB (Ultra Low-RAM)</option>
+              <option value="640">640 MiB (Desktop / High-RAM Tablet)</option>
+            </select>
+          </label>
           <div class="info-note">Hardware WebGPU with automatic WebGL2 GPU fallback, 3 save slots (F5/F7), on-screen touch controller, and Bluetooth gamepad support.</div>
           <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">Play Fullscreen <b>⛶</b></button>
           <a class="button button-outline full-button secondary-button" href="player/">Open Standalone Player <b>↗</b></a>

@@ -51,9 +51,12 @@ const sidebarGameTitle = document.querySelector('#sidebar-game-title');
 const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 const cpuModeSelect = document.querySelector('#cpu-mode');
+const memModeSelect = document.querySelector('#mem-mode');
 
-const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+const IS_IPAD = /iPad/i.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_IPHONE = /iPhone|iPod/i.test(navigator.userAgent);
+const IS_IPAD_OR_IOS = IS_IPAD || IS_IPHONE;
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const IS_MOBILE_TOUCH = IS_IPAD_OR_IOS || IS_ANDROID ||
   (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches && navigator.maxTouchPoints > 0);
@@ -342,8 +345,15 @@ function getEmulatorSrc() {
   // - iPhone/iPad WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 320 MiB heap floor.
   const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
-  if (IS_IPAD_OR_IOS) {
-    q.set('mem', '320');
+  const memSel = memModeSelect?.value || 'auto';
+  if (memSel !== 'auto') {
+    q.set('mem', memSel);
+  } else if (IS_IPAD) {
+    // dolphin.wasm requires 320 MiB INITIAL_MEMORY; 384 MiB fixed gives +64 MiB C++ heap headroom
+    // so full 3D commercial games (like LEGO Star Wars after the intro logos) don't OOM.
+    q.set('mem', '384');
+  } else if (IS_IPHONE) {
+    q.set('mem', '352');
   } else if (IS_LOW_RAM_MOBILE) {
     q.set('mem', '384');
   }
@@ -539,12 +549,31 @@ if (cpuModeSelect) {
   cpuModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
+if (memModeSelect) {
+  if (IS_IPAD) memModeSelect.value = '384';
+  else if (IS_IPHONE) memModeSelect.value = '352';
+  memModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
+}
+
+// Surface previous unclean crash breadcrumb (e.g., if iPad Safari Jetsam or WASM OOM closed the game)
+try {
+  const prevCrash = JSON.parse(localStorage.getItem('gcw-last') || 'null');
+  if (prevCrash && !prevCrash.clean && Date.now() - prevCrash.time < 15 * 60 * 1000 && playerWarning) {
+    const usedMem = prevCrash.memMiB ? `${Math.round(prevCrash.memMiB)} MiB` : 'unknown RAM';
+    playerWarning.textContent = `Last session (${prevCrash.game || 'game'} at ${usedMem}) stopped unexpectedly — try switching Memory Budget to 448 MiB (Heavy 3D Games) or 384 MiB before relaunching.`;
+    prevCrash.clean = true;
+    localStorage.setItem('gcw-last', JSON.stringify(prevCrash));
+  }
+} catch {}
+
 // Pre-warm the emulator iframe on desktop for instant boot; on iPadOS/iOS skip preloading
 // so Safari keeps idle RAM minimal until the user actually selects a game.
 if (!IS_IPAD_OR_IOS) {
   preloadEmulatorInBackground(false);
-} else if (playerWarning) {
-  playerWarning.textContent = 'iPad Low-RAM mode ready (320 MiB heap, 1× Metal RAM, Single Thread) — select a GameCube disc to start.';
+} else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
+  playerWarning.textContent = IS_IPAD
+    ? 'iPad mode ready (384 MiB heap, 1× GPU, Single Core — switch Memory Budget to 448 MiB for heavy 3D titles like LEGO Star Wars).'
+    : 'iPhone Low-RAM mode ready (352 MiB heap, 1× GPU, Single Core) — select a GameCube disc to start.';
 }
 
 if (fileInput) {
