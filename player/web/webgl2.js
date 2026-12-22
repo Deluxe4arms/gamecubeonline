@@ -304,13 +304,16 @@ export class WebGL2Renderer {
 
   armWait() {
     if (!this.running || !Atomics.waitAsync) return;
-    const idx = (this.shared + S.CMD_W) >> 2;
-    const res = Atomics.waitAsync(this.i32, idx, Atomics.load(this.i32, idx), 250);
+    const wIdx = (this.shared + S.CMD_W) >> 2;
+    const rIdx = (this.shared + S.CMD_R) >> 2;
+    const curW = Atomics.load(this.i32, wIdx);
     const wake = () => {
       if (!this.running) return;
       if (this._wakeCh) this._wakeCh.port2.postMessage(null);
       else setTimeout(() => { if (this.running) { this.drain(16); this.armWait(); } }, 0);
     };
+    if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) { wake(); return; }
+    const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
     if (res.async) res.value.then(wake); else wake();
   }
   frame() { this.drain(20); }
@@ -329,10 +332,6 @@ export class WebGL2Renderer {
       try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
       r += len;
       Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if (op === OP.PRESENT) {
-        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
-        break; // Let browser swap & composite cleanly right at frame boundary!
-      }
       if ((++n & 63) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
     }
     Atomics.notify(this.i32, sh + (S.CMD_R >> 2));

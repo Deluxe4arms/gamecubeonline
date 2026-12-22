@@ -359,7 +359,7 @@ class Instance {
 // (WebAssembly tail calls), so bit 2 is off there. Bit 128 disables 256-byte gather-pipe batching
 // globally (using accurate 32-byte FIFO hand-overs) to prevent GFX FIFO Unknown Opcode desyncs.
 function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
-function defaultJitOff() { return isIOS() ? 2 : 0; }
+function defaultJitOff() { return (isIOS() ? 2 : 0) | 128; }
 
 // Emulator memory: 640 MiB on computers, 384 MiB (fixed) on phones and tablets (whose browsers kill tabs that
 // take too much); ?mem=N overrides.
