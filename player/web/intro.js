@@ -486,7 +486,7 @@ if (!isEmbedMode) fillShelf();
   for (const b of tp.querySelectorAll('button[data-b]')) {
     const n = b.dataset.b;
     const up = () => { b.classList.remove('on'); set(n, 0); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('on'); set(n, 1); navigator.vibrate?.(8); });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(e); b.setPointerCapture(e.pointerId); b.classList.add('on'); set(n, 1); navigator.vibrate?.(8); });
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   }
   for (const st of tp.querySelectorAll('.stick')) {   // analog stick: distance from the centre sets how far it is pushed
@@ -499,7 +499,7 @@ if (!isEmbedMode) fillShelf();
       set(p + 'R', Math.max(0, dx)); set(p + 'L', Math.max(0, -dx)); set(p + 'D', Math.max(0, dy)); set(p + 'U', Math.max(0, -dy));
     };
     const end = () => { knob.style.transform = ''; for (const d of 'RLDU') set(p + d, 0); };
-    st.addEventListener('pointerdown', (e) => { e.preventDefault(); st.setPointerCapture(e.pointerId); move(e); });
+    st.addEventListener('pointerdown', (e) => { e.preventDefault(); unlockAudio(e); st.setPointerCapture(e.pointerId); move(e); });
     st.addEventListener('pointermove', (e) => { if (st.hasPointerCapture(e.pointerId)) move(e); });
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('lostpointercapture', end);

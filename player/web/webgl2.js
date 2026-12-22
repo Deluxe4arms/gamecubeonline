@@ -91,11 +91,15 @@ export class WebGL2Renderer {
     this.copyFbo = gl.createFramebuffer();
 
     // Ring-buffered UBOs, VBO, and IBO to avoid per-draw GPU pipeline stalls on bufferSubData(0)
+    const isLowRamTouch = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+      (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches);
     const uboAlign = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) || 256;
+    const uboSlots = isLowRamTouch ? 128 : 512;
     this.vsStride = Math.ceil(VS_BIND / uboAlign) * uboAlign;
     this.psStride = Math.ceil(PS_SIZE / uboAlign) * uboAlign;
-    this.vsUboCap = this.vsStride * 512;
-    this.psUboCap = this.psStride * 512;
+    this.vsUboCap = this.vsStride * uboSlots;
+    this.psUboCap = this.psStride * uboSlots;
     this.vsUboOff = 0;
     this.psUboOff = 0;
     this.vsUboBound = -1;
@@ -115,13 +119,13 @@ export class WebGL2Renderer {
     this.gxVao = gl.createVertexArray();
     this.emptyVao = gl.createVertexArray();
     this.vbo = gl.createBuffer();
-    this.vboCap = 4 * 1024 * 1024;
+    this.vboCap = isLowRamTouch ? 1024 * 1024 : 4 * 1024 * 1024;
     this.vboOff = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferData(gl.ARRAY_BUFFER, this.vboCap, gl.STREAM_DRAW);
 
     this.ibo = gl.createBuffer();
-    this.iboCap = 1024 * 1024;
+    this.iboCap = isLowRamTouch ? 256 * 1024 : 1024 * 1024;
     this.iboOff = 0;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.iboCap, gl.STREAM_DRAW);

@@ -20,10 +20,11 @@ if (fsopt && !isEmbedded) {
 
 const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
 
-if (IS_IPAD_OR_IOS) {
+if (IS_IPAD_OR_IOS || IS_ANDROID) {
   document.getElementById('file')?.removeAttribute('accept');
-  if (!isEmbedded) {
+  if (!isEmbedded && IS_IPAD_OR_IOS) {
     const irEl = document.getElementById('ir');
     const dualEl = document.getElementById('dual');
     const cpuEl = document.getElementById('cpu');
@@ -81,8 +82,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 addEventListener('gcw:physical-input', () => keepScreenAwake());
-addEventListener('pointerdown', () => {
-  if (document.body.classList.contains('playing')) keepScreenAwake();
+addEventListener('pointerdown', (e) => {
+  if (document.body.classList.contains('playing')) {
+    unlockAudio(e);
+    keepScreenAwake();
+  }
+}, { passive: true });
+addEventListener('touchstart', (e) => {
+  if (document.body.classList.contains('playing')) unlockAudio(e);
 }, { passive: true });
 
 if (isEmbedded) {
@@ -106,8 +113,12 @@ if (isEmbedded) {
 
   const setImmersiveUi = (active) => {
     parentFullscreen = Boolean(active);
+    const hasTouch = navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(any-pointer:coarse)').matches);
     document.body.classList.toggle('immersive', parentFullscreen);
+    if (hasTouch) document.body.classList.add('has-touch');
     if (fsActions) fsActions.hidden = !parentFullscreen;
+    const fsTouchBtn = document.getElementById('fullscreen-touch');
+    if (fsTouchBtn && hasTouch) fsTouchBtn.hidden = false;
     if (fsbtn) fsbtn.setAttribute('aria-pressed', String(parentFullscreen));
     if (parentFullscreen) {
       document.getElementById('stage')?.focus({ preventScroll: true });
