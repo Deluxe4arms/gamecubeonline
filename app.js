@@ -90,7 +90,7 @@ if (videoModeSelect) {
       if (cpuModeSelect) cpuModeSelect.value = '5_single';
     } else if (IS_LOW_RAM_MOBILE) {
       videoModeSelect.value = 'webgpu_1x';
-      if (cpuModeSelect && IS_ANDROID) cpuModeSelect.value = '6_single';
+      if (cpuModeSelect && IS_ANDROID) cpuModeSelect.value = '5_single';
     } else {
       videoModeSelect.value = 'webgpu_2x';
       if (cpuModeSelect && IS_ANDROID) cpuModeSelect.value = '6_single';
@@ -348,18 +348,20 @@ function getEmulatorSrc() {
   const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
   const memSel = memModeSelect?.value || 'auto';
+  const isCommercialDisc = Boolean(lastSelectedFile && lastSelectedFile.size > 50 * 1024 * 1024);
   if (memSel !== 'auto') {
     q.set('mem', memSel);
   } else if (IS_IPAD) {
-    // dolphin.wasm requires 320 MiB INITIAL_MEMORY; 384 MiB fixed gives +64 MiB C++ heap headroom
-    // so full 3D commercial games (like LEGO Star Wars after the intro logos) don't OOM.
-    q.set('mem', '384');
+    // dolphin.wasm requires 320 MiB INITIAL_MEMORY; full commercial 3D discs (>50 MB)
+    // automatically receive 448 MiB on iPad (+128 MiB C++ heap headroom) so games do not OOM
+    // after their intro logos, while tiny homebrew .dol files use 384 MiB.
+    q.set('mem', isCommercialDisc ? '448' : '384');
   } else if (IS_IPHONE) {
-    q.set('mem', '352');
+    q.set('mem', isCommercialDisc ? '384' : '352');
   } else if (IS_ANDROID) {
-    q.set('mem', IS_LOW_RAM_MOBILE ? '384' : '448');
+    q.set('mem', IS_LOW_RAM_MOBILE ? (isCommercialDisc ? '448' : '384') : '448');
   } else if (IS_LOW_RAM_MOBILE) {
-    q.set('mem', '384');
+    q.set('mem', isCommercialDisc ? '448' : '384');
   }
   return `player/?${q.toString()}`;
 }
@@ -554,9 +556,7 @@ if (cpuModeSelect) {
 }
 
 if (memModeSelect) {
-  if (IS_IPAD) memModeSelect.value = '384';
-  else if (IS_IPHONE) memModeSelect.value = '352';
-  else if (IS_ANDROID) memModeSelect.value = IS_LOW_RAM_MOBILE ? '384' : '448';
+  memModeSelect.value = 'auto';
   memModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
