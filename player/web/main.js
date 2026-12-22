@@ -244,11 +244,11 @@ class Instance {
     if (budget.maxMiB) wurl.searchParams.set('maxmem', String(budget.maxMiB));
     wurl.searchParams.set('cardWriter', instances.length ? '0' : '1');
     if (budget.fixed) wurl.searchParams.set('grow', '0');
-    // For iOS No-JIT Cached Interpreter (cpu=5), scale emulated GameCube CPU clock to 28% (just like
-    // Zeta / DolphiniOS No-JIT) so the game runs at ~90-100% real-time console speed instead of slow-mo!
+    // For iOS No-JIT Cached Interpreter (cpu=5), scale emulated GameCube CPU clock to 45%
+    // (crash-safe floor >= 40% so DSP audio interrupts never starve) for ~2.2x real-time speed!
     const clockParam = params.has('clock')
       ? params.get('clock')
-      : ((isIOS() || $('cpu').value === '5') ? '0.28' : '');
+      : ((isIOS() || $('cpu').value === '5') ? '0.45' : '');
     if (clockParam) wurl.searchParams.set('clock', String(clockParam));
     this.worker = new Worker(wurl, { type: 'module' });
     this.readyPromise = new Promise((res) => { this._res = res; });
@@ -882,10 +882,11 @@ function captureHoldFrame(inst) {
 }
 
 function maybeRunAutoCheckpoint(now) {
+  // Skip background save-state checkpoints on iOS/iPadOS fixed-RAM heaps (384-448 MiB) so Dolphin's
+  // temporary ~40 MB snapshot buffer never causes a mid-game OOM crash!
+  if (isIOS()) return;
   if (autoCheckpointBusy || autoRecovering || snapshotBusy || pendingAutoRestore) return;
   if (document.visibilityState !== 'visible') return;
-  // Run rolling silent checkpoints while on JIT or Dual Core (so a rare dual-core FIFO freeze on iOS
-  // No-JIT mode can also self-heal silently into 5_single right where you left off!).
   if (($('cpu').value !== '6' && !$('dual').checked) || !current?.file || !/\.(iso|gcm|rvz|gcz|ciso|wia)$/i.test(current.name)) return;
   const g = gameInstance();
   if (!g?.ready || g.state() !== 2 || g.shown() < 150) return;
@@ -1010,7 +1011,12 @@ function checkGameplayFreeze(now) {
     g._lastFreezeAt = now;
     return;
   }
-  if (g._lastFreezeAt && now - g._lastFreezeAt > 3000) {
+  // In single-core No-JIT Cached Interpreter, loading screens can pause frames for several seconds legitimately.
+  if ($('cpu').value === '5' && !$('dual').checked) {
+    g._lastFreezeAt = now;
+    return;
+  }
+  if (g._lastFreezeAt && now - g._lastFreezeAt > 8000) {
     autoRecoverFromFreeze('CPU/JIT freeze');
   }
 }

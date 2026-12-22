@@ -159,7 +159,8 @@ function allocateSharedWasmMemory(initial, maximum) {
 const { wasmMemory, memMiB, maxMiB } = allocateSharedWasmMemory(reqMemMiB, reqMaxMiB);
 
 const reqClockRaw = parseFloat(q.get('clock') || '0');
-const reqClock = Number.isFinite(reqClockRaw) && reqClockRaw >= 0.15 && reqClockRaw <= 2.0 ? reqClockRaw : 0;
+// Clamp safely to >= 0.40 so DSP audio interrupts never starve and crash games.
+const reqClock = Number.isFinite(reqClockRaw) && reqClockRaw >= 0.40 && reqClockRaw <= 2.0 ? reqClockRaw : 0;
 
 function writeSpeedConfigIni(FS) {
   try {
@@ -167,28 +168,20 @@ function writeSpeedConfigIni(FS) {
     const overclockLines = reqClock > 0
       ? `OverclockEnable = True\nOverclock = ${reqClock.toFixed(2)}\n`
       : `OverclockEnable = False\nOverclock = 1.00\n`;
+    // Strictly crash-safe Dolphin speed settings (no FastDiscSpeed, no ImmediateXFB/SkipDupXFB, no CPUThread override).
     const dolphinIni = [
       '[Core]',
       overclockLines.trimEnd(),
       'SyncOnSkipIdle = True',
-      'FastDiscSpeed = True',
       'DSPHLE = True',
       'SyncGPU = False',
       'FPRF = False',
       'AccurateNaNs = False',
-      'MMU = False',
-      'CPUThread = True',
       '',
     ].join('\n');
     const gfxIni = [
       '[Hacks]',
       'EFBAccessEnable = False',
-      'EFBEmulateFormatChanges = False',
-      'EFBToTextureEnable = True',
-      'XFBToTextureEnable = True',
-      'ImmediateXFBEnable = True',
-      'DeferEFBCopies = True',
-      'SkipDuplicateXFBs = True',
       'FastDepthCalc = True',
       'BBoxEnable = False',
       '[Enhancements]',
@@ -196,12 +189,11 @@ function writeSpeedConfigIni(FS) {
       'ArbitraryMipmapDetection = False',
       '[Settings]',
       'FastDepthCalc = True',
-      'SafeTextureCacheColorSamples = 128',
       '',
     ].join('\n');
     FS.writeFile('/user/Config/Dolphin.ini', dolphinIni);
     FS.writeFile('/user/Config/GFX.ini', gfxIni);
-    post({ t: 'log', s: `[startup] Dolphin speed INI active: CPU clock ${reqClock > 0 ? Math.round(reqClock * 100) + '%' : '100%'}, FastDisc=on, SkipDupXFB=on, FastEFB=on` });
+    post({ t: 'log', s: `[startup] Dolphin safe speed INI active: CPU clock ${reqClock > 0 ? Math.round(reqClock * 100) + '%' : '100%'}, FPRF=off, SyncGPU=off, FastEFB=on` });
   } catch (err) {
     post({ t: 'log', s: `[startup] Could not write Dolphin speed INI: ${err?.message || err}` });
   }
