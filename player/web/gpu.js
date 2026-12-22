@@ -36,7 +36,14 @@ export function initGPU() {
     try {
       if (!navigator.gpu) throw new Error('This browser has no WebGPU (navigator.gpu is missing).');
       let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) adapter = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
       if (!adapter) adapter = await navigator.gpu.requestAdapter();
+      if (!adapter) {
+        try { adapter = await navigator.gpu.requestAdapter({ featureLevel: 'compatibility' }); } catch {}
+      }
+      if (!adapter) {
+        try { adapter = await navigator.gpu.requestAdapter({ compatibilityMode: true }); } catch {}
+      }
       if (!adapter) throw new Error('WebGPU is present but no graphics adapter was offered.');
       const features = [];
       if (adapter.features.has('dual-source-blending')) features.push('dual-source-blending');

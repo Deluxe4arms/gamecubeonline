@@ -7,6 +7,7 @@ import { removeSlotFile, removeSlotRecord, slotIdentity, slotLockAvailable, with
 import { emulatorMemoryBudget } from './memory-budget.js';
 import { attachAudio, detachAudio } from '../audio/audio.js';
 import { initGPU, GpuRenderer } from './gpu.js';
+import { initWebGL2, WebGL2Renderer } from './webgl2.js';
 import './analytics.js';
 const track = (e, p) => window.gcwTrack?.(e, { game: window.gcwGameLabel || 'own game', ...p });
 
@@ -318,12 +319,30 @@ class Instance {
     if (comparing()) { this.pending = this.image; this.pendingSeq = seq; compareStep(); }
     return true;
   }
-  // WebGPU renderer: created once the core's memory is visible; tells the core what the GPU can do.
+  // Hardware GPU renderer: tries WebGPU first, then automatically falls back to Hardware WebGL2
+  // (GLSL ES 3.00) when WebGPU has no adapter (e.g. Linux Chrome) before ever dropping to CPU software.
   async setupGpu() {
-    const gpu = await initGPU();
-    this.u32[(this.shared + S.GPU_CAPS) >> 2] = gpu.dualSrc ? 1 : 0;
-    this.gpu = new GpuRenderer(gpu, this.canvas, this.heap, this.shared, (m) => log(`[${this.label}] ${m}`));
-    this.gpuInfo = gpu.info;
+    let webgpuErr = null;
+    try {
+      const gpu = await initGPU();
+      this.u32[(this.shared + S.GPU_CAPS) >> 2] = gpu.dualSrc ? 1 : 0;
+      this.gpu = new GpuRenderer(gpu, this.canvas, this.heap, this.shared, (m) => log(`[${this.label}] ${m}`));
+      this.gpuInfo = gpu.info;
+      this.activeGpuBackend = 'webgpu';
+    } catch (err) {
+      webgpuErr = err;
+      log(`[${this.label}] WebGPU unavailable (${err.message}); trying Hardware WebGL2 renderer…`);
+      try {
+        const gl2 = initWebGL2(this.canvas);
+        this.u32[(this.shared + S.GPU_CAPS) >> 2] = 0;
+        this.gpu = new WebGL2Renderer(gl2, this.canvas, this.heap, this.shared, (m) => log(`[${this.label}] ${m}`));
+        this.gpuInfo = gl2.info;
+        this.activeGpuBackend = 'webgl2';
+        log(`[${this.label}] Hardware WebGL2 active: ${gl2.info.device || gl2.info.vendor || 'WebGL2 GPU'}`);
+      } catch (glErr) {
+        throw new Error(`${webgpuErr.message} WebGL2 fallback also failed: ${glErr.message}`);
+      }
+    }
     if (comparing()) this.gpu.onPresent = () => {   // keep a copy of the picture, hold the core until it is compared
       if (!this.cap) { this.cap = document.createElement('canvas'); this.cap.width = 640; this.cap.height = 480; this.cap2d = this.cap.getContext('2d', { willReadFrequently: true }); }
       this.cap2d.drawImage(this.canvas, 0, 0, 640, 480);
@@ -410,7 +429,15 @@ async function start() {
     return;
   }
   const g = instances.find((i) => i.gpuInfo);
-  $('gpuinfo').textContent = g ? `WebGPU adapter: ${[g.gpuInfo.vendor, g.gpuInfo.architecture, g.gpuInfo.device, g.gpuInfo.description].filter(Boolean).join(' / ') || 'unnamed'}${g.gpuInfo.isFallbackAdapter ? ' (SOFTWARE FALLBACK)' : ' (hardware)'}` : '';
+  if (g) {
+    const label = g.activeGpuBackend === 'webgl2' ? 'WebGL2 hardware' : 'WebGPU adapter';
+    const desc = g.activeGpuBackend === 'webgl2'
+      ? (g.gpuInfo.device || g.gpuInfo.vendor || 'WebGL2 GPU')
+      : ([g.gpuInfo.vendor, g.gpuInfo.architecture, g.gpuInfo.device, g.gpuInfo.description].filter(Boolean).join(' / ') || 'unnamed');
+    $('gpuinfo').textContent = `${label}: ${desc}${g.gpuInfo.isFallbackAdapter ? ' (SOFTWARE FALLBACK)' : ' (hardware)'}`;
+  } else {
+    $('gpuinfo').textContent = '';
+  }
   $('info').textContent = current ? '' : 'Ready. Open a file or start the built-in test.';
   $('diffcanvas')?.parentElement.remove(); $('diff').textContent = ''; cmp.frames = 0; cmp.last = null;
   for (const i of instances) { Atomics.store(i.u32, (i.shared + S.LOCKSTEP) >> 2, comparing() ? 1 : 0); i.writePad(); if (current) i.boot(current.file, current.name); }
@@ -692,7 +719,10 @@ function watchGpu(now) {
   if (!g || fellBack || g.state() !== 2) { gpuRunningSince = 0; return; }
   gpuRunningSince ||= now;
   const st = g.gpu.stats;
-  if (now - gpuRunningSince > 7000 && !st.frames) fallBack(st.errors ? 'The graphics card reported errors and showed no picture.' : 'WebGPU showed no picture.');
+  if (now - gpuRunningSince > 7000 && !st.frames) {
+    const api = g.activeGpuBackend === 'webgl2' ? 'WebGL2' : 'WebGPU';
+    fallBack(st.errors ? `The graphics card reported errors (${api}) and showed no picture.` : `${api} showed no picture.`);
+  }
 }
 let sampledFor = null, runningSince = 0;
 function sampleSpeed(now) {   // one 'game_running' event per game, after 20 s of play

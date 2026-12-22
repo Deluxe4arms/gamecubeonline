@@ -306,16 +306,19 @@ if (isEmbedded) {
   let lastStatusKey = '';
   setInterval(() => {
     const renderer = document.getElementById('renderer')?.value || '';
+    const gpuInst = window.gcw?.instances?.find((i) => i.gpu);
+    const gpuBackend = gpuInst?.activeGpuBackend || (renderer === 'software' ? 'software' : 'webgpu');
     const statsText = (document.getElementById('stats')?.textContent || '').trim();
     const gpuText = (document.getElementById('gpuinfo')?.textContent || '').trim();
     const noticeEl = document.getElementById('notice');
     const noticeText = noticeEl && !noticeEl.classList.contains('gone') ? noticeEl.textContent.trim() : '';
-    const key = `${renderer}|${statsText}|${gpuText}|${noticeText}`;
+    const key = `${renderer}|${gpuBackend}|${statsText}|${gpuText}|${noticeText}`;
     if (key !== lastStatusKey) {
       lastStatusKey = key;
       notifyParent({
         type: 'gamecube:status',
         renderer,
+        gpuBackend,
         stats: statsText,
         gpuInfo: gpuText,
         notice: noticeText
