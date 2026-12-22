@@ -90,8 +90,10 @@ if (videoModeSelect) {
       if (cpuModeSelect) cpuModeSelect.value = '5_single';
     } else if (IS_LOW_RAM_MOBILE) {
       videoModeSelect.value = 'webgpu_1x';
+      if (cpuModeSelect && IS_ANDROID) cpuModeSelect.value = '6_single';
     } else {
       videoModeSelect.value = 'webgpu_2x';
+      if (cpuModeSelect && IS_ANDROID) cpuModeSelect.value = '6_single';
     }
   } else {
     videoModeSelect.value = 'webgpu_2x';
@@ -354,6 +356,8 @@ function getEmulatorSrc() {
     q.set('mem', '384');
   } else if (IS_IPHONE) {
     q.set('mem', '352');
+  } else if (IS_ANDROID) {
+    q.set('mem', IS_LOW_RAM_MOBILE ? '384' : '448');
   } else if (IS_LOW_RAM_MOBILE) {
     q.set('mem', '384');
   }
@@ -552,10 +556,11 @@ if (cpuModeSelect) {
 if (memModeSelect) {
   if (IS_IPAD) memModeSelect.value = '384';
   else if (IS_IPHONE) memModeSelect.value = '352';
+  else if (IS_ANDROID) memModeSelect.value = IS_LOW_RAM_MOBILE ? '384' : '448';
   memModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
-// Surface previous unclean crash breadcrumb (e.g., if iPad Safari Jetsam or WASM OOM closed the game)
+// Surface previous unclean crash breadcrumb (e.g., if iPad/Android browser OOM closed the game)
 try {
   const prevCrash = JSON.parse(localStorage.getItem('gcw-last') || 'null');
   if (prevCrash && !prevCrash.clean && Date.now() - prevCrash.time < 15 * 60 * 1000 && playerWarning) {
@@ -566,14 +571,16 @@ try {
   }
 } catch {}
 
-// Pre-warm the emulator iframe on desktop for instant boot; on iPadOS/iOS skip preloading
-// so Safari keeps idle RAM minimal until the user actually selects a game.
-if (!IS_IPAD_OR_IOS) {
+// Pre-warm the emulator iframe on desktop for instant boot; on iOS/iPadOS/Android skip preloading
+// so mobile browsers keep idle RAM minimal until the user actually selects a game.
+if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
     ? 'iPad mode ready (384 MiB heap, 1× GPU, Single Core — switch Memory Budget to 448 MiB for heavy 3D titles like LEGO Star Wars).'
-    : 'iPhone Low-RAM mode ready (352 MiB heap, 1× GPU, Single Core) — select a GameCube disc to start.';
+    : IS_ANDROID
+      ? `Android mode ready (${IS_LOW_RAM_MOBILE ? '384–480' : '448–640'} MiB heap, Accurate FIFO Single Core) — select a GameCube disc to start.`
+      : 'iPhone Low-RAM mode ready (352 MiB heap, 1× GPU, Single Core) — select a GameCube disc to start.';
 }
 
 if (fileInput) {
