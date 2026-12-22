@@ -77,14 +77,13 @@ const VIDEO_MODE_PARAMS = {
 };
 
 if (videoModeSelect) {
-  if (IS_IPAD_OR_IOS || IS_LOW_RAM_MOBILE) {
-    // Default to 1x Fastest (4x fewer pixels than 2x HD -> smooth 50-60 FPS on iPad/iPhone/Android)
-    // paired with Fast Single-Core WASM Compiler (keeps Region Compiler & EABI ON for high speed!).
+  if (IS_IPAD_OR_IOS || IS_LOW_RAM_MOBILE || IS_ANDROID) {
+    // Console Mode on iPad/iPhone/Android: 1x GPU with smooth linear Retina scaling (4x fewer pixels
+    // than 2x HD) + Dual-Core WASM Compiler (runs CPU & GPU FIFO in parallel on multi-core Apple/ARM
+    // silicon!). Games needing single-core FIFO (LEGO Star Wars, SSX, Rogue, Metroid, F-Zero) are
+    // switched automatically per-title in getEmulatorSrc().
     videoModeSelect.value = 'webgpu_1x';
-    if (cpuModeSelect) cpuModeSelect.value = '6_single';
-  } else if (IS_ANDROID) {
-    videoModeSelect.value = 'webgpu_1x';
-    if (cpuModeSelect) cpuModeSelect.value = '6_single';
+    if (cpuModeSelect) cpuModeSelect.value = '6';
   } else {
     videoModeSelect.value = 'webgpu_2x';
   }
@@ -324,7 +323,7 @@ function getEmulatorSrc() {
   const fileName = (lastSelectedFile?.name || '').toLowerCase();
   const isLegoStarWars = /lego.*star|star[\s._-]*wars.*lego|glze|gl5e|lsw/i.test(fileName);
   const needsSingleCoreFifo = isLegoStarWars || /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
-  const cpuSel = cpuModeSelect?.value || ((IS_IPAD_OR_IOS || IS_ANDROID || needsSingleCoreFifo) ? '6_single' : '6');
+  const cpuSel = cpuModeSelect?.value || (needsSingleCoreFifo ? '6_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
   const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || needsSingleCoreFifo) ? '0' : cfg.dual;
   const q = new URLSearchParams({
@@ -574,10 +573,10 @@ if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
-    ? 'iPad Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · 1× GPU · Auto 448 MiB for discs) — tap any game to launch.'
+    ? 'iPad Console Mode ready (Dual-Core WASM JIT · 1× Retina GPU · Auto 448 MiB for discs) — tap any game to launch.'
     : IS_ANDROID
-      ? `Android Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
-      : 'iPhone Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · 1× GPU) — tap any game to launch.';
+      ? `Android Console Mode ready (Dual-Core WASM JIT · 1× GPU · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
+      : 'iPhone Console Mode ready (Dual-Core WASM JIT · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
 }
 
 if (fileInput) {
@@ -722,7 +721,7 @@ window.addEventListener('message', async (event) => {
     emulatorFrame?.focus();
   } else if (data.type === 'gamecube:cycle-video-mode') {
     if (videoModeSelect) {
-      const order = ['webgpu_2x', 'webgpu_3x', 'webgpu_4x'];
+      const order = ['webgpu_1x', 'webgpu_2x', 'webgpu_3x', 'webgpu_4x'];
       const next = order[(order.indexOf(videoModeSelect.value) + 1) % order.length];
       videoModeSelect.value = next;
       if (lastSelectedFile) {

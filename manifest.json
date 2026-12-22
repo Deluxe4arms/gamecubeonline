@@ -1,0 +1,10 @@
+{
+  "name": "GameCube Arcade",
+  "short_name": "GameCube",
+  "description": "Play GameCube disc images in fullscreen with WebGPU & WebGL2 hardware acceleration on iOS, iPad, Android, and desktop.",
+  "start_url": "/#play",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#05080f",
+  "theme_color": "#05080f"
+}
