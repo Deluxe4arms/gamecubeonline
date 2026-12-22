@@ -690,14 +690,16 @@ window.addEventListener('message', async (event) => {
   } else if (data.type === 'gamecube:status') {
     if (stageTitle && emulatorMounted && data.stats && data.stats !== 'loading') {
       const base = (currentGameTitle || 'GAMECUBE GAME').toUpperCase();
-      const tag = data.renderer === 'software' ? 'SOFTWARE' : 'WEBGPU';
+      const tag = data.renderer === 'software'
+        ? 'SOFTWARE'
+        : (data.gpuBackend === 'webgl2' || /webgl2/i.test(data.gpuInfo || '') ? 'WEBGL2 GPU' : 'WEBGPU');
       stageTitle.textContent = `NOW PLAYING · ${base} · ${tag} · ${data.stats}`;
     }
     if (Date.now() < saveNoticeUntil) return;
     if (data.renderer === 'software' && videoModeSelect?.value?.startsWith('webgpu')) {
       setCheck('webgpu', 'FALLBACK (SOFTWARE)', 'warn');
       if (playerWarning) {
-        playerWarning.textContent = 'Slow Software Renderer active (no hardware WebGPU adapter). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan, then relaunch Chrome for full-speed 60 FPS GameCube emulation.';
+        playerWarning.textContent = 'Software Renderer active (no hardware WebGPU or WebGL2 adapter available).';
       }
     } else if (data.gpuInfo && playerWarning && emulatorMounted && !data.notice) {
       playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
@@ -762,32 +764,64 @@ setCheck('isolation', window.crossOriginIsolated ? 'READY' : 'HEADERS NEEDED', w
 setCheck('webgpu', navigator.gpu ? 'CHECKING GPU…' : 'NOT DETECTED', 'warn');
 setCheck('gamepad', 'CONNECT A CONTROLLER', 'warn');
 
+function detectHardwareWebGL2() {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2', { powerPreference: 'high-performance' });
+    if (!gl) return null;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const raw = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+    const isSoftware = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(raw);
+    gl.getExtension('WEBGL_lose_context')?.loseContext?.();
+    const shortName = raw
+      .replace(/^ANGLE\s*\([^,]*,\s*/i, '')
+      .replace(/,\s*OpenGL.*$/i, '')
+      .replace(/\s*\([^)]*\)\s*/g, ' ')
+      .trim();
+    return { raw, shortName: shortName || 'HARDWARE GPU', isSoftware };
+  } catch {
+    return null;
+  }
+}
+
 (async () => {
-  if (!navigator.gpu) {
-    webgpuHardwareAvailable = false;
-    if (IS_IPAD_OR_IOS && playerWarning && !emulatorMounted) {
-      playerWarning.textContent = 'WebGPU is off in Safari on this iPad. Enable it in Settings → Safari → Advanced → Feature Flags → WebGPU (or update to iPadOS 26) for full HD speed; software mode still runs automatically.';
+  let adapter = null;
+  if (navigator.gpu) {
+    try {
+      adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) adapter = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
+      if (!adapter) adapter = await navigator.gpu.requestAdapter();
+    } catch {}
+  }
+  if (adapter) {
+    const isFallback = Boolean(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
+    if (!isFallback) {
+      webgpuHardwareAvailable = true;
+      const gpuName = [adapter.info?.vendor, adapter.info?.device || adapter.info?.architecture].filter(Boolean).join(' ').toUpperCase();
+      setCheck('webgpu', gpuName ? `WEBGPU · ${gpuName}` : 'WEBGPU HARDWARE', 'ok');
+      return;
+    }
+  }
+  const gl2 = detectHardwareWebGL2();
+  if (gl2 && !gl2.isSoftware) {
+    webgpuHardwareAvailable = true;
+    setCheck('webgpu', `WEBGL2 GPU · ${gl2.shortName.toUpperCase()}`, 'ok');
+    if (playerWarning && !emulatorMounted) {
+      playerWarning.textContent = `Hardware WebGL2 GPU ready (${gl2.shortName}) — full-speed HD GameCube rendering enabled automatically.`;
     }
     return;
   }
-  try {
-    let adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) adapter = await navigator.gpu.requestAdapter();
-    if (!adapter) {
-      webgpuHardwareAvailable = false;
-      setCheck('webgpu', 'NO GPU ADAPTER (ENABLE VULKAN)', 'warn');
-      if (playerWarning && !emulatorMounted) {
-        playerWarning.textContent = 'WebGPU has no hardware GPU adapter in this browser (software mode is slow). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan for 60 FPS GameCube emulation.';
-      }
-      return;
+  webgpuHardwareAvailable = false;
+  if (!navigator.gpu && IS_IPAD_OR_IOS) {
+    setCheck('webgpu', 'SOFTWARE FALLBACK', 'warn');
+    if (playerWarning && !emulatorMounted) {
+      playerWarning.textContent = 'WebGPU is off in Safari on this iPad. Enable it in Settings → Safari → Advanced → Feature Flags → WebGPU (or update to iPadOS 26) for full HD speed; software mode still runs automatically.';
     }
-    const isFallback = Boolean(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter);
-    webgpuHardwareAvailable = !isFallback;
-    const gpuName = [adapter.info?.vendor, adapter.info?.device || adapter.info?.architecture].filter(Boolean).join(' ').toUpperCase();
-    setCheck('webgpu', isFallback ? 'SOFTWARE FALLBACK' : (gpuName ? `HARDWARE · ${gpuName}` : 'HARDWARE READY'), isFallback ? 'warn' : 'ok');
-  } catch {
-    webgpuHardwareAvailable = false;
-    setCheck('webgpu', 'ADAPTER ERROR', 'warn');
+  } else {
+    setCheck('webgpu', gl2 ? 'WEBGL2 (SOFTWARE)' : 'SOFTWARE FALLBACK', 'warn');
+    if (playerWarning && !emulatorMounted) {
+      playerWarning.textContent = 'No hardware WebGPU or WebGL2 adapter detected — software mode will be used automatically.';
+    }
   }
 })();
 
