@@ -177,8 +177,8 @@ if (isEmbedded) {
   window.gcwOnError = (message) => {
     notifyParent({ type: 'gamecube:error', message });
   };
-  window.gcwRequestSafeCpu = () => {
-    notifyParent({ type: 'gamecube:switch-safe-cpu' });
+  window.gcwSyncCpuMode = (cpuMode) => {
+    notifyParent({ type: 'gamecube:cpu-synced', cpuMode });
   };
 
   // Add Save, Load, Slot, and Aspect-Ratio controls to the fullscreen corner bar.
@@ -273,7 +273,7 @@ if (isEmbedded) {
     if (bootPollTimer) { clearInterval(bootPollTimer); bootPollTimer = null; }
   };
   const showBootLoader = (title, sub) => {
-    if (!bootLoader) return;
+    if (!bootLoader || window.gcwSuppressBootLoader) return;
     if (bootLoaderTitle) bootLoaderTitle.textContent = title || 'Starting GameCube Console…';
     if (bootLoaderSub) bootLoaderSub.textContent = sub || 'Loading Dolphin WebAssembly & warming GPU shaders…';
     bootLoader.hidden = false;

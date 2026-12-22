@@ -307,10 +307,10 @@ class Instance {
     this.cmd('set dualcore ' + ($('dual').checked ? 1 : 0));
     this.cmd('set ir ' + $('ir').value);
     this.cmd('set speed ' + ($('uncap').checked ? 0 : 1));
-    Atomics.store(this.u32, (this.shared + S.JIT_OFF) >> 2, params.has('jitoff') ? Number(params.get('jitoff')) : defaultJitOff());
+    Atomics.store(this.u32, (this.shared + S.JIT_OFF) >> 2, effectiveJitOff());
     this.meas = null; this.speedAvg = null; this.pending = null;
     this._lastFreezeFrames = 0; this._lastFreezeEmu = 0; this._lastFreezeAt = 0;
-    freezeBannerShown = false;
+    this._autoCpAt = 0; this._autoCpInit = false;
     // release a core that is waiting for a frame go-ahead, so it can stop
     this.releaseFrameWait();
     this.worker.postMessage({ t: 'file', file, name });
@@ -373,7 +373,9 @@ class Instance {
     }
     if (this.gpu) {
       this.gpu.onDeviceLost = (reason) => {
-        if (!fellBack) fallBack(`GPU reset (${reason}).`);
+        log(`[${this.label}] GPU reset (${reason}); auto-recovering…`);
+        if (current && !autoRecovering) autoRecoverFromFreeze('gpu-reset');
+        else if (!fellBack) fallBack(`GPU reset (${reason}).`);
       };
     }
     if (comparing()) this.gpu.onPresent = () => {   // keep a copy of the picture, hold the core until it is compared
@@ -391,6 +393,36 @@ class Instance {
 // globally (using accurate 32-byte FIFO hand-overs) to prevent GFX FIFO Unknown Opcode desyncs.
 function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function defaultJitOff() { return (isIOS() ? 2 : 0) | 128; }
+let runtimeJitOffOverride = null;
+function effectiveJitOff() {
+  const base = params.has('jitoff') ? Number(params.get('jitoff')) : defaultJitOff();
+  return runtimeJitOffOverride !== null ? (base | runtimeJitOffOverride) : base;
+}
+function safeGamesMap() {
+  try { return JSON.parse(localStorage.getItem('gcw-safe-games') || '{}') || {}; } catch { return {}; }
+}
+function saveSafeGameTier(file, name, tier) {
+  if (!file || !name) return;
+  try {
+    const map = safeGamesMap();
+    map[`${name}|${file.size}`] = tier;
+    localStorage.setItem('gcw-safe-games', JSON.stringify(map));
+  } catch { /* ignore */ }
+}
+function applySavedSafeProfile(file, name) {
+  if (!file || !name || params.get('cpu') === '5') return;
+  const tier = safeGamesMap()[`${name}|${file.size}`];
+  if (tier === 'safe') {
+    $('cpu').value = '5';
+    $('dual').checked = false;
+    window.gcwSyncCpuMode?.('5_single');
+  } else if (tier === 'compat') {
+    $('cpu').value = '6';
+    $('dual').checked = false;
+    runtimeJitOffOverride = 32 | 64 | 128;
+    window.gcwSyncCpuMode?.('6_compat');
+  }
+}
 
 // Emulator memory: 640 MiB on computers, 384 MiB (fixed) on phones and tablets (whose browsers kill tabs that
 // take too much); ?mem=N overrides.
@@ -478,11 +510,20 @@ async function start() {
 }
 function load(file, name) {
   if (snapshotBusy) { notice('Wait for the snapshot to finish before opening a game.'); return; }
+  const isNewGame = !current || current.name !== name || current.file?.size !== file?.size;
   current = { file, name };
+  if (isNewGame) {
+    runtimeJitOffOverride = null;
+    autoRecoverAttempts = 0;
+    lastAutoCpFile = null;
+    lastAutoCpGameKey = '';
+    pendingAutoRestore = null;
+    applySavedSafeProfile(file, name);
+  }
   if (!started) { started = true; start(); }   // first game: start the emulator now (it boots `current`)
   setTimeout(refreshSlots, 0);
   $('drop').style.display = 'none';
-  $('info').textContent = 'Starting ' + name + '…';
+  if (!autoRecovering) $('info').textContent = 'Starting ' + name + '…';
   for (const i of instances) if (i.ready) i.boot(file, name);
 }
 async function loadUrl(url) {
@@ -569,6 +610,7 @@ function setSnapshotBusy(on) {
   if (!on) refreshSlots();
 }
 async function saveState() {
+  if (autoCheckpointPromise) await autoCheckpointPromise.catch(() => {});
   const i = gameInstance();
   if (snapshotBusy) return;
   if (!i?.ready || i.state() !== 2 || !current) {
@@ -598,6 +640,7 @@ async function saveState() {
   }
 }
 async function loadState() {
+  if (autoCheckpointPromise) await autoCheckpointPromise.catch(() => {});
   const i = gameInstance();
   if (snapshotBusy) return;
   if (!i?.ready || i.state() !== 2 || !current) {
@@ -769,31 +812,177 @@ function sampleSpeed(now) {   // one 'game_running' event per game, after 20 s o
     cpu: $('cpu').value, jitoff: params.has('jitoff') ? params.get('jitoff') : defaultJitOff(), memory_mib: j.heap.byteLength / 1048576,
     gpu_vendor: g?.gpuInfo?.vendor || '', gpu_architecture: g?.gpuInfo?.architecture || '', touch: matchMedia('(pointer:coarse)').matches });
 }
-let freezeBannerShown = false;
-function showFreezeRecovery(detail) {
-  if (freezeBannerShown || $('cpu').value === '5') return;
-  freezeBannerShown = true;
-  let n = $('notice');
-  if (!n) { n = document.createElement('div'); n.id = 'notice'; $('stage').appendChild(n); }
-  n.innerHTML = `${detail} <button id="safe-cpu-recover" type="button" style="margin-left:8px;padding:4px 10px;border-radius:8px;background:#f59e0b;color:#111;border:0;font-weight:700;cursor:pointer;">🛡 Safe CPU Mode</button>`;
-  n.style.pointerEvents = 'auto';
-  n.classList.remove('gone');
-  clearTimeout(n.timer);
-  $('safe-cpu-recover')?.addEventListener('click', () => {
-    n.classList.add('gone');
-    if (window.gcwRequestSafeCpu) {
-      window.gcwRequestSafeCpu();
-    } else {
-      $('cpu').value = '5';
-      $('dual').checked = false;
-      if (current) load(current.file, current.name);
-    }
-  }, { once: true });
+// ---- Silent background auto-checkpoints & invisible CPU/JIT freeze self-healing ----
+// Keeps a single rolling OPFS checkpoint while on the fast JIT so if a CPU/JIT freeze ever occurs,
+// the console silently recovers into a safer CPU tier and restores right where you were — no popups!
+let autoRecovering = false;
+let autoRecoverAttempts = 0;
+let autoCheckpointBusy = false;
+let autoCheckpointPromise = null;
+let lastAutoCpFile = null;
+let lastAutoCpGameKey = '';
+let pendingAutoRestore = null;
+let holdFrameEl = null;
+// Reclaim any leftover rolling checkpoint file from an earlier tab close so iPad/iPhone OPFS stays clean.
+try {
+  const orphan = localStorage.getItem('gcw-auto-cp-file');
+  if (orphan && isStateFile(orphan)) {
+    localStorage.removeItem('gcw-auto-cp-file');
+    removeSlotFile(orphan).catch(() => {});
+  }
+} catch { /* ignore */ }
+
+function clearHoldFrame() {
+  if (!holdFrameEl) return;
+  const el = holdFrameEl;
+  holdFrameEl = null;
+  el.style.opacity = '0';
+  setTimeout(() => el.remove(), 220);
 }
-function checkGameplayFreeze(now) {
-  if (freezeBannerShown || snapshotBusy) return;
+
+function captureHoldFrame(inst) {
+  clearHoldFrame();
+  try {
+    const src = inst?.canvas;
+    if (!src || !src.width || !src.height) return;
+    const c = document.createElement('canvas');
+    c.width = Math.min(640, src.width);
+    c.height = Math.min(480, src.height);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(src, 0, 0, c.width, c.height);
+    // Only pin the captured frame if it actually contains non-black pixels (preserveDrawingBuffer may be false).
+    const px = ctx.getImageData(c.width >> 2, c.height >> 2, 16, 16).data;
+    let nonBlack = false;
+    for (let k = 0; k < px.length; k += 4) {
+      if (px[k] > 4 || px[k + 1] > 4 || px[k + 2] > 4) { nonBlack = true; break; }
+    }
+    if (!nonBlack) return;
+    c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:5;transition:opacity .2s ease;';
+    $('stage')?.appendChild(c);
+    holdFrameEl = c;
+  } catch { /* ignore */ }
+}
+
+function maybeRunAutoCheckpoint(now) {
+  if (autoCheckpointBusy || autoRecovering || snapshotBusy || pendingAutoRestore) return;
+  if (document.visibilityState !== 'visible') return;
+  if ($('cpu').value !== '6' || !current?.file || !/\.(iso|gcm|rvz|gcz|ciso|wia)$/i.test(current.name)) return;
   const g = gameInstance();
-  if (!g?.ready || g.state() !== 2 || g.shown() < 30) return;
+  if (!g?.ready || g.state() !== 2 || g.shown() < 150) return;
+  // Take first silent checkpoint ~5s after live frames start, then refresh every 35s.
+  const interval = g._autoCpInit ? 35000 : 5000;
+  if (!g._autoCpAt) { g._autoCpAt = now; return; }
+  if (now - g._autoCpAt < interval) return;
+  g._autoCpAt = now;
+  g._autoCpInit = true;
+  autoCheckpointBusy = true;
+  const gameKey = `${current.name}|${current.file.size}`;
+  const nextFile = makeStateFile();
+  const prevFile = lastAutoCpFile;
+  autoCheckpointPromise = (async () => {
+    try {
+      await g.diskState('save', nextFile);
+      lastAutoCpFile = nextFile;
+      lastAutoCpGameKey = gameKey;
+      try { localStorage.setItem('gcw-auto-cp-file', nextFile); } catch { /* ignore */ }
+      if (prevFile && prevFile !== nextFile && isStateFile(prevFile)) {
+        try { await removeSlotFile(prevFile); } catch { /* ignore */ }
+      }
+    } catch {
+      try { g.removeDiskState(nextFile); } catch { /* ignore */ }
+    } finally {
+      autoCheckpointBusy = false;
+      autoCheckpointPromise = null;
+    }
+  })();
+}
+
+async function autoRecoverFromFreeze(reason) {
+  if (autoRecovering || snapshotBusy || !current) return;
+  if (autoRecoverAttempts >= 3) return;
+  autoRecovering = true;
+  autoRecoverAttempts++;
+  const g = gameInstance();
+  log(`[auto-heal] Detected ${reason} — seamlessly switching to safer CPU tier…`);
+  captureHoldFrame(g);
+  window.gcwSuppressBootLoader = true;
+
+  // Escalate CPU safety tier silently and remember it for this game.
+  const curCpu = $('cpu').value;
+  const curDual = $('dual').checked;
+  const curJit = effectiveJitOff();
+  if (curCpu === '6' && (curDual || (curJit & 96) !== 96)) {
+    $('dual').checked = false;
+    runtimeJitOffOverride = 32 | 64 | 128;
+    saveSafeGameTier(current.file, current.name, 'compat');
+    window.gcwSyncCpuMode?.('6_compat');
+  } else if (curCpu === '6') {
+    $('cpu').value = '5';
+    $('dual').checked = false;
+    saveSafeGameTier(current.file, current.name, 'safe');
+    window.gcwSyncCpuMode?.('5_single');
+  }
+
+  const gameKey = `${current.name}|${current.file.size}`;
+  if (lastAutoCpFile && lastAutoCpGameKey === gameKey) {
+    pendingAutoRestore = { file: lastAutoCpFile, gameKey, busy: false };
+    lastAutoCpFile = null; // consume once so we never loop on a bad snapshot
+  } else {
+    pendingAutoRestore = null;
+  }
+
+  // Terminate hung workers immediately so iPad/iPhone RAM is freed BEFORE spawning the recovered worker.
+  for (const inst of instances) {
+    try { inst.destroy(); } catch { /* ignore */ }
+  }
+  instances.length = 0;
+
+  try {
+    await start();
+  } catch (err) {
+    log('[auto-heal] Restart failed: ' + (err?.message || err));
+    clearHoldFrame();
+  } finally {
+    autoRecovering = false;
+    if (!pendingAutoRestore) {
+      setTimeout(() => { window.gcwSuppressBootLoader = false; clearHoldFrame(); }, 450);
+    }
+  }
+}
+
+function maybeFinishAutoRestore() {
+  if (!pendingAutoRestore || pendingAutoRestore.busy || autoRecovering) return;
+  const g = gameInstance();
+  if (!g?.ready || g.state() !== 2 || g.shown() < 2) return;
+  const restore = pendingAutoRestore;
+  restore.busy = true;
+  (async () => {
+    try {
+      await g.diskState('load', restore.file);
+      log('[auto-heal] Seamlessly restored rolling checkpoint.');
+    } catch (err) {
+      log('[auto-heal] Continuing fresh boot (checkpoint skipped): ' + (err?.message || err));
+    } finally {
+      pendingAutoRestore = null;
+      window.gcwSuppressBootLoader = false;
+      clearHoldFrame();
+      try { await removeSlotFile(restore.file); } catch { /* ignore */ }
+    }
+  })();
+}
+
+function checkGameplayFreeze(now) {
+  const g = gameInstance();
+  if (!g?.ready) return;
+  if (autoRecovering || snapshotBusy || autoCheckpointBusy || pendingAutoRestore || document.visibilityState !== 'visible') {
+    g._lastFreezeAt = now;
+    return;
+  }
+  if (g.state() !== 2 || g.shown() < 30) {
+    g._lastFreezeAt = now;
+    return;
+  }
   const emu = new DataView(g.heap).getFloat64(g.shared + S.EMU_SECONDS, true);
   const frames = g.shown();
   if (g._lastFreezeFrames !== frames || g._lastFreezeEmu !== emu) {
@@ -802,14 +991,16 @@ function checkGameplayFreeze(now) {
     g._lastFreezeAt = now;
     return;
   }
-  if (g._lastFreezeAt && now - g._lastFreezeAt > 5000) {
-    showFreezeRecovery('Game froze (CPU/JIT stall detected).');
+  if (g._lastFreezeAt && now - g._lastFreezeAt > 3000) {
+    autoRecoverFromFreeze('CPU/JIT freeze');
   }
 }
 function tick(now) {
   requestAnimationFrame(tick);
   sampleSpeed(now);
   watchGpu(now);
+  maybeFinishAutoRestore();
+  maybeRunAutoCheckpoint(now);
   checkGameplayFreeze(now);
   for (const i of instances) {
     if (!i.ready) continue;
