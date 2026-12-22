@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Mobile Safari can reserve a shared heap's full maximum even before it grows.
-// Keep iPad/touch devices at the 320 MiB floor (saves 64 MiB vs 384 MiB) so iPadOS
-// Jetsam does not kill the tab while loading a game.
+// Mobile Safari reserves a shared WebAssembly.Memory's full maximum up front.
+// dolphin.wasm itself requires 320 MiB INITIAL_MEMORY, so locking iPads to 320 MiB
+// leaves zero headroom for 3D commercial games (e.g. LEGO Star Wars after its intro logos).
+// Give iPads 384 MiB fixed by default (+64 MiB headroom above INITIAL_MEMORY) while keeping
+// smaller iPhones at 352 MiB, and allow ?mem=N overrides (e.g. 448 MiB on iPad Air/Pro).
 export function emulatorMemoryBudget({ coarse, userAgent, platform, maxTouchPoints, override }) {
   const iPad = /\biPad\b/.test(userAgent) || (platform === 'MacIntel' && maxTouchPoints > 1);
+  const iPhone = /\biPhone|iPod\b/.test(userAgent);
+  const defaultMiB = iPad ? 384 : iPhone ? 352 : coarse ? 384 : 640;
   return {
-    initialMiB: override ?? (iPad || coarse ? 320 : 640),
-    fixed: iPad || coarse,
+    initialMiB: override ?? defaultMiB,
+    fixed: iPad || iPhone || coarse,
   };
 }

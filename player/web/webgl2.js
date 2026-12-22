@@ -90,10 +90,12 @@ export class WebGL2Renderer {
     this.efbFbo = null; this.efbColor = null; this.efbDepth = null; this.efbFresh = true;
     this.copyFbo = gl.createFramebuffer();
 
-    // Ring-buffered UBOs, VBO, and IBO to avoid per-draw GPU pipeline stalls on bufferSubData(0)
+    // Ring-buffered UBOs, VBO, and IBO (3-frame round-robin on iOS/iPad/mobile to prevent
+    // WebKit Metal ANGLE from churning dozens of transient MTLBuffers per frame!)
     const isLowRamTouch = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
       (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches);
+    this.isLowRamTouch = isLowRamTouch;
     const uboAlign = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT) || 256;
     const uboSlots = isLowRamTouch ? 128 : 512;
     this.vsStride = Math.ceil(VS_BIND / uboAlign) * uboAlign;
@@ -102,33 +104,47 @@ export class WebGL2Renderer {
     this.psUboCap = this.psStride * uboSlots;
     this.vsUboOff = 0;
     this.psUboOff = 0;
-    this.vsUboBound = -1;
-    this.psUboBound = -1;
+    this.ringIdx = 0;
+    const ringCount = isLowRamTouch ? 3 : 1;
+    this.vsUbos = [];
+    this.psUbos = [];
+    this.vbos = [];
+    this.ibos = [];
+    this.vboCap = isLowRamTouch ? 1024 * 1024 : 4 * 1024 * 1024;
+    this.iboCap = isLowRamTouch ? 256 * 1024 : 1024 * 1024;
+    for (let r = 0; r < ringCount; r++) {
+      const vu = gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER, vu);
+      gl.bufferData(gl.UNIFORM_BUFFER, this.vsUboCap, gl.STREAM_DRAW);
+      this.vsUbos.push(vu);
 
-    this.vsUbo = gl.createBuffer();
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.vsUbo);
-    gl.bufferData(gl.UNIFORM_BUFFER, this.vsUboCap, gl.STREAM_DRAW);
+      const pu = gl.createBuffer();
+      gl.bindBuffer(gl.UNIFORM_BUFFER, pu);
+      gl.bufferData(gl.UNIFORM_BUFFER, this.psUboCap, gl.STREAM_DRAW);
+      this.psUbos.push(pu);
+
+      const vb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+      gl.bufferData(gl.ARRAY_BUFFER, this.vboCap, gl.STREAM_DRAW);
+      this.vbos.push(vb);
+
+      const ib = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.iboCap, gl.STREAM_DRAW);
+      this.ibos.push(ib);
+    }
+    this.vsUbo = this.vsUbos[0];
+    this.psUbo = this.psUbos[0];
+    this.vbo = this.vbos[0];
+    this.ibo = this.ibos[0];
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, this.vsUbo, 0, VS_BIND);
-
-    this.psUbo = gl.createBuffer();
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.psUbo);
-    gl.bufferData(gl.UNIFORM_BUFFER, this.psUboCap, gl.STREAM_DRAW);
     gl.bindBufferRange(gl.UNIFORM_BUFFER, 1, this.psUbo, 0, PS_SIZE);
 
     // Persistent dynamic ring vertex/index buffers + VAOs
     this.gxVao = gl.createVertexArray();
     this.emptyVao = gl.createVertexArray();
-    this.vbo = gl.createBuffer();
-    this.vboCap = isLowRamTouch ? 1024 * 1024 : 4 * 1024 * 1024;
     this.vboOff = 0;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, this.vboCap, gl.STREAM_DRAW);
-
-    this.ibo = gl.createBuffer();
-    this.iboCap = isLowRamTouch ? 256 * 1024 : 1024 * 1024;
     this.iboOff = 0;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.iboCap, gl.STREAM_DRAW);
 
     // Initialize default vertex attribute values once on gxVao
     gl.bindVertexArray(this.gxVao);
@@ -144,6 +160,9 @@ export class WebGL2Renderer {
     this.boundSam = new Array(8).fill(null);
     this.lastLevelsKey = '';
     this.onEfb = false;
+    this.contextLost = false;
+    this._onContextLost = (e) => { e.preventDefault(); this.contextLost = true; this.stats.errors++; this.log('WebGL2 context lost (GPU reset)'); };
+    this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
 
     // 1x1 white fallback texture + linear/nearest samplers
     this.dummyTex = gl.createTexture();
@@ -174,14 +193,18 @@ export class WebGL2Renderer {
     this.armWait();
   }
 
-  copySlice(ptr, size) {
-    if (size > this.copyBuf.byteLength) {
+  copySlice(ptr, copyBytes, outBytes = copyBytes) {
+    const total = Math.max(copyBytes, outBytes);
+    if (total > this.copyBuf.byteLength) {
       let next = this.copyBuf.byteLength || 65536;
-      while (next < size) next *= 2;
+      while (next < total) next *= 2;
       this.copyBuf = new Uint8Array(next);
     }
-    this.copyBuf.set(this.u8.subarray(ptr, ptr + size), 0);
-    return new Uint8Array(this.copyBuf.buffer, 0, size);
+    const safeEnd = Math.min(this.u8.byteLength, ptr + copyBytes);
+    const actual = Math.max(0, safeEnd - ptr);
+    if (actual > 0) this.copyBuf.set(this.u8.subarray(ptr, ptr + actual), 0);
+    if (total > actual) this.copyBuf.fill(0, actual, total);
+    return new Uint8Array(this.copyBuf.buffer, 0, total);
   }
 
   compile(type, src, label) {
@@ -255,10 +278,11 @@ export class WebGL2Renderer {
       if (this.nearestSampler) gl.deleteSampler(this.nearestSampler);
       for (const s of this.samplers.values()) gl.deleteSampler(s);
       for (const t of this.textures.values()) if (t.gl) gl.deleteTexture(t.gl);
-      if (this.vsUbo) gl.deleteBuffer(this.vsUbo);
-      if (this.psUbo) gl.deleteBuffer(this.psUbo);
-      if (this.vbo) gl.deleteBuffer(this.vbo);
-      if (this.ibo) gl.deleteBuffer(this.ibo);
+      if (this._onContextLost) this.canvas.removeEventListener('webglcontextlost', this._onContextLost, false);
+      for (const b of this.vsUbos || []) gl.deleteBuffer(b);
+      for (const b of this.psUbos || []) gl.deleteBuffer(b);
+      for (const b of this.vbos || []) gl.deleteBuffer(b);
+      for (const b of this.ibos || []) gl.deleteBuffer(b);
       if (this.gxVao) gl.deleteVertexArray(this.gxVao);
       if (this.emptyVao) gl.deleteVertexArray(this.emptyVao);
     } catch (_) {}
@@ -399,6 +423,7 @@ export class WebGL2Renderer {
   }
 
   exec(op, p) {
+    if (this.contextLost) return;
     const gl = this.gl, u32 = this.u32, i32 = this.i32, f32 = this.f32;
     switch (op) {
       case OP.INIT: {
@@ -430,7 +455,7 @@ export class WebGL2Renderer {
         if (!w || !rows || level >= t.levels || w > Math.max(1, t.w >> level) || y + rows > Math.max(1, t.h >> level)) break;
         const stridePx = rowLen || w;
         const need = ((rows - 1) * stridePx + w) * 4;
-        const slice = this.copySlice((p + 7) * 4, Math.max(size, need));
+        const slice = this.copySlice((p + 7) * 4, size, need);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, t.gl);
         this.boundTex[0] = t.gl;
@@ -788,6 +813,26 @@ export class WebGL2Renderer {
         this.canvas.height = h;
       }
       this.blitToTexture(t.gl, [l / t.w, top / t.h, r / t.w, b / t.h], null, 0, null, true, true);
+    }
+    // Rotate frame ring buffers on iPad/iOS/mobile so Metal never orphans buffers mid-frame
+    if (this.isLowRamTouch) {
+      if (this.vsUbos.length > 1) {
+        this.ringIdx = (this.ringIdx + 1) % this.vsUbos.length;
+        this.vsUbo = this.vsUbos[this.ringIdx];
+        this.psUbo = this.psUbos[this.ringIdx];
+        this.vbo = this.vbos[this.ringIdx];
+        this.ibo = this.ibos[this.ringIdx];
+        this.vsUboOff = 0;
+        this.psUboOff = 0;
+        this.vboOff = 0;
+        this.iboOff = 0;
+        this.vsDirty = true;
+        this.psDirty = true;
+      }
+      if (this.copyBuf.byteLength > 512 * 1024) {
+        this.copyBuf = new Uint8Array(256 * 1024);
+      }
+      this.gl.flush();
     }
     this.stats.frames++;
     this.stats.drawsLast = this.stats.draws;

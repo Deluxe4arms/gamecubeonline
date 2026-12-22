@@ -17,6 +17,7 @@ const UNIFORM_CHUNK = IS_LOW_RAM_TOUCH ? 512 * 1024 : 2 * 1024 * 1024;
 const VERTEX_CHUNK = IS_LOW_RAM_TOUCH ? 1024 * 1024 : 4 * 1024 * 1024;
 const INDEX_CHUNK = IS_LOW_RAM_TOUCH ? 256 * 1024 : 1024 * 1024;
 const MAX_TEX_GROUPS = IS_LOW_RAM_TOUCH ? 512 : 4000;
+const MAX_PIPELINES = IS_LOW_RAM_TOUCH ? 128 : 2000;
 
 const SRC_FACTOR = ['zero', 'one', 'dst', 'one-minus-dst', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
 const DST_FACTOR = ['zero', 'one', 'src', 'one-minus-src', 'src-alpha', 'one-minus-src-alpha', 'dst-alpha', 'one-minus-dst-alpha'];
@@ -72,7 +73,17 @@ class Chunks {   // bump allocator over reusable GPU buffers; everything is rele
     this.off = off + bytes;
     return { chunk: this.list[this.cur], offset: off };
   }
-  reset() { this.cur = 0; this.off = 0; }
+  reset() {
+    this.cur = 0; this.off = 0;
+    // On iPad/iOS/mobile, release overflow GPU buffers allocated during heavy 3D level-load spikes
+    // so Metal VRAM immediately returns to baseline instead of staying pinned.
+    if (IS_LOW_RAM_TOUCH && this.list.length > 2) {
+      while (this.list.length > 2) {
+        const extra = this.list.pop();
+        try { extra.buffer?.destroy(); } catch (e) { /* ignore */ }
+      }
+    }
+  }
 }
 
 export class GpuRenderer {
@@ -217,6 +228,9 @@ export class GpuRenderer {
     this.endPass();
     if (this.encoder) { this.device.queue.submit([this.encoder.finish()]); this.encoder = null; }
     this.uniforms.reset(); this.vertices.reset(); this.indices.reset();
+    if (IS_LOW_RAM_TOUCH && this.copyBuf.byteLength > 512 * 1024) {
+      this.copyBuf = new Uint8Array(256 * 1024);
+    }
     this.vsDirty = this.psDirty = true;
     this.serial++;
   }
@@ -330,7 +344,12 @@ export class GpuRenderer {
     let key = prim + ':' + rs + ':' + ds + ':' + bs + ':' + (pixelDepth ? 1 : 0) + ':' + stride;
     for (let i = 0; i < 15; i++) key += ':' + u32[attrs + i];
     let pipeline = this.pipelines.get(key);
-    if (!pipeline) { pipeline = this.makePipeline(prim, cull, ds, bs, pixelDepth, stride, attrs); this.pipelines.set(key, pipeline); this.stats.pipelines++; }
+    if (!pipeline) {
+      if (this.pipelines.size >= MAX_PIPELINES) this.pipelines.clear();
+      pipeline = this.makePipeline(prim, cull, ds, bs, pixelDepth, stride, attrs);
+      this.pipelines.set(key, pipeline);
+      this.stats.pipelines++;
+    }
 
     const pass = this.efbPass();
     // ---- uniforms
