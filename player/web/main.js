@@ -244,6 +244,12 @@ class Instance {
     if (budget.maxMiB) wurl.searchParams.set('maxmem', String(budget.maxMiB));
     wurl.searchParams.set('cardWriter', instances.length ? '0' : '1');
     if (budget.fixed) wurl.searchParams.set('grow', '0');
+    // For iOS No-JIT Cached Interpreter (cpu=5), scale emulated GameCube CPU clock to 35% (just like
+    // Zeta / DolphiniOS No-JIT) so the game runs at ~90-100% real-time console speed instead of slow-mo!
+    const clockParam = params.has('clock')
+      ? params.get('clock')
+      : ((isIOS() || $('cpu').value === '5') ? '0.35' : '');
+    if (clockParam) wurl.searchParams.set('clock', String(clockParam));
     this.worker = new Worker(wurl, { type: 'module' });
     this.readyPromise = new Promise((res) => { this._res = res; });
     this.worker.onmessage = (e) => this.onMessage(e.data);

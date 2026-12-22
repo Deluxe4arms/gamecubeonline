@@ -158,9 +158,52 @@ function allocateSharedWasmMemory(initial, maximum) {
 }
 const { wasmMemory, memMiB, maxMiB } = allocateSharedWasmMemory(reqMemMiB, reqMaxMiB);
 
+const reqClockRaw = parseFloat(q.get('clock') || '0');
+const reqClock = Number.isFinite(reqClockRaw) && reqClockRaw >= 0.15 && reqClockRaw <= 2.0 ? reqClockRaw : 0;
+
+function writeSpeedConfigIni(FS) {
+  try {
+    FS.mkdirTree('/user/Config');
+    const overclockLines = reqClock > 0
+      ? `OverclockEnable = True\nOverclock = ${reqClock.toFixed(2)}\n`
+      : `OverclockEnable = False\nOverclock = 1.00\n`;
+    const dolphinIni = [
+      '[Core]',
+      overclockLines.trimEnd(),
+      'SyncOnSkipIdle = True',
+      'FastDiscSpeed = True',
+      'CPUThread = True',
+      '',
+    ].join('\n');
+    const gfxIni = [
+      '[Hacks]',
+      'EFBAccessEnable = False',
+      'EFBEmulateFormatChanges = False',
+      'EFBToTextureEnable = True',
+      'XFBToTextureEnable = True',
+      'ImmediateXFBEnable = True',
+      'DeferEFBCopies = True',
+      'SkipDuplicateXFBs = True',
+      'FastDepthCalc = True',
+      'BBoxEnable = False',
+      '[Settings]',
+      'FastDepthCalc = True',
+      '',
+    ].join('\n');
+    FS.writeFile('/user/Config/Dolphin.ini', dolphinIni);
+    FS.writeFile('/user/Config/GFX.ini', gfxIni);
+    post({ t: 'log', s: `[startup] Dolphin speed INI active: CPU clock ${reqClock > 0 ? Math.round(reqClock * 100) + '%' : '100%'}, FastDisc=on, SkipDupXFB=on, FastEFB=on` });
+  } catch (err) {
+    post({ t: 'log', s: `[startup] Could not write Dolphin speed INI: ${err?.message || err}` });
+  }
+}
+
 post({ t: 'log', s: `[startup] shared memory ${memMiB} MiB (max ${maxMiB}) created; loading the emulator…` });
-createDolphin({
+const dolphinModuleConfig = {
   wasmMemory,
+  onRuntimeInitialized() {
+    if (dolphinModuleConfig.FS) writeSpeedConfigIni(dolphinModuleConfig.FS);
+  },
   print: (s) => post({ t: 'log', s }),
   printErr: (s) => post({ t: 'log', s, err: true }),
   onStateIO: (...args) => {
@@ -184,7 +227,8 @@ createDolphin({
     }
     post({ t: 'log', s: 'ABORT ' + what + '\n' + new Error().stack, err: true });
   },
-}).then(async (mod) => {
+};
+createDolphin(dolphinModuleConfig).then(async (mod) => {
   const failed = (error) => post({ t: 'card-error', s: error?.message || String(error) });
   try {
     waitForCardWrites = await restoreMemoryCard(mod.FS, self.indexedDB, {
