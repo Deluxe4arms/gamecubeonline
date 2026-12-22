@@ -243,6 +243,19 @@ if (isEmbedded) {
     }
   }, true);
 
+  const bootLoader = document.getElementById('boot-loader');
+  const bootLoaderTitle = document.getElementById('boot-loader-title');
+  const bootLoaderSub = document.getElementById('boot-loader-sub');
+  const showBootLoader = (title, sub) => {
+    if (!bootLoader) return;
+    if (bootLoaderTitle) bootLoaderTitle.textContent = title || 'Starting GameCube Engine…';
+    if (bootLoaderSub) bootLoaderSub.textContent = sub || 'Loading Dolphin WebAssembly & compiling GPU shaders…';
+    bootLoader.hidden = false;
+  };
+  const hideBootLoader = () => {
+    if (bootLoader) bootLoader.hidden = true;
+  };
+
   window.addEventListener('message', async (event) => {
     if (event.origin !== window.location.origin) return;
     const data = event.data;
@@ -252,14 +265,17 @@ if (isEmbedded) {
       unlockAudio();
       keepScreenAwake();
       const name = data.name || data.file.name || 'game.iso';
+      const cleanTitle = name.replace(/\.[^.]+$/, '');
+      showBootLoader(`Booting ${cleanTitle}…`, 'Loading disc & compiling shaders (first boot takes a few seconds)…');
       window.gcw?.load?.(data.file, name);
       setImmersiveUi(data.autoFullscreen !== false);
-      notifyParent({ type: 'gamecube:game-loaded', title: name.replace(/\.[^.]+$/, '') });
+      notifyParent({ type: 'gamecube:game-loaded', title: cleanTitle });
       window.focus();
       document.getElementById('stage')?.focus({ preventScroll: true });
     } else if (data.type === 'gamecube:mount-url' && data.url) {
       unlockAudio();
       keepScreenAwake();
+      showBootLoader(`Booting ${data.title || 'GameCube Game'}…`, 'Loading Dolphin engine & compiling GPU shaders…');
       window.gcw?.loadUrl?.(data.url);
       setImmersiveUi(data.autoFullscreen !== false);
       notifyParent({ type: 'gamecube:game-loaded', title: data.title || 'GameCube Game' });
@@ -313,7 +329,18 @@ if (isEmbedded) {
   };
   announceReady();
 
-  // Periodically relay active renderer, GPU adapter, and FPS/speed to the parent site.
+  // Hide boot loader the instant the first frame renders, and periodically relay status to parent.
+  setInterval(() => {
+    if (bootLoader && !bootLoader.hidden) {
+      const anyFrames = window.gcw?.instances?.some((i) => i.shown?.() > 0);
+      if (anyFrames) hideBootLoader();
+      else {
+        const infoText = (document.getElementById('info')?.textContent || '').trim();
+        if (infoText && bootLoaderSub) bootLoaderSub.textContent = infoText;
+      }
+    }
+  }, 150);
+
   let lastStatusKey = '';
   setInterval(() => {
     const renderer = document.getElementById('renderer')?.value || '';

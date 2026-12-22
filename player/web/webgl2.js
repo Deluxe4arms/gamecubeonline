@@ -307,16 +307,19 @@ export class WebGL2Renderer {
     const wIdx = (this.shared + S.CMD_W) >> 2;
     const rIdx = (this.shared + S.CMD_R) >> 2;
     const curW = Atomics.load(this.i32, wIdx);
-    const wake = () => {
+    const go = () => {
       if (!this.running) return;
-      if (this._wakeCh) this._wakeCh.port2.postMessage(null);
-      else setTimeout(() => { if (this.running) { this.drain(16); this.armWait(); } }, 0);
+      this.drain(12);
+      setTimeout(() => this.armWait(), 0);
     };
-    if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) { wake(); return; }
+    if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) {
+      setTimeout(go, 0);
+      return;
+    }
     const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
-    if (res.async) res.value.then(wake); else wake();
+    if (res.async) res.value.then(go); else setTimeout(go, 0);
   }
-  frame() { this.drain(20); }
+  frame() { this.drain(14); }
   drain(budgetMs) {
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
@@ -332,7 +335,7 @@ export class WebGL2Renderer {
       try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
       r += len;
       Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if ((++n & 63) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
+      if ((++n & 31) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
     }
     Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
   }
@@ -452,6 +455,8 @@ export class WebGL2Renderer {
         if (this.efbColor) { gl.deleteTexture(this.efbColor); this.efbColor = null; }
         if (this.efbDepth) { gl.deleteTexture(this.efbDepth); this.efbDepth = null; }
         this.ensureEfb();
+        // Pre-compile primary GX shader during OP.INIT so the first gameplay frame doesn't stall
+        try { this.gxProgram(false); } catch (_) {}
         this.log(`WebGL2 hardware renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
       }
