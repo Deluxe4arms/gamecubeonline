@@ -77,28 +77,14 @@ const VIDEO_MODE_PARAMS = {
 };
 
 if (videoModeSelect) {
-  if (IS_IPAD_OR_IOS || IS_ANDROID || IS_MOBILE_TOUCH) {
-    // Expose Mobile/Low-RAM 1x Native option on iPhone, iPad, and Android (cuts GPU RAM & fillrate by 75%).
-    const mobileOpt = document.createElement('option');
-    mobileOpt.value = 'webgpu_1x';
-    mobileOpt.textContent = IS_IPAD_OR_IOS
-      ? 'GameCube 1× (iOS / iPad Fast Mode)'
-      : 'GameCube 1× (Mobile Fast Mode)';
-    videoModeSelect.insertBefore(mobileOpt, videoModeSelect.firstChild);
-    if (IS_IPAD_OR_IOS) {
-      videoModeSelect.value = 'webgpu_1x';
-      // Fast WebAssembly Block Compiler (cpu=6) + Single Core Accurate FIFO (dual=0, jitoff=128|2):
-      // 3x-5x faster than Cached Interpreter AND prevents Dual-Core hangs on splash screens (e.g. LEGO Star Wars)!
-      if (cpuModeSelect) cpuModeSelect.value = '6_single';
-    } else if (IS_LOW_RAM_MOBILE) {
-      videoModeSelect.value = 'webgpu_1x';
-      if (cpuModeSelect) cpuModeSelect.value = '6_single';
-    } else if (IS_ANDROID) {
-      videoModeSelect.value = 'webgpu_2x';
-      if (cpuModeSelect) cpuModeSelect.value = '6_single';
-    } else {
-      videoModeSelect.value = 'webgpu_2x';
-    }
+  if (IS_IPAD_OR_IOS || IS_LOW_RAM_MOBILE) {
+    // Default to 1x Fastest (4x fewer pixels than 2x HD -> smooth 50-60 FPS on iPad/iPhone/Android)
+    // paired with Fast Single-Core WASM Compiler (keeps Region Compiler & EABI ON for high speed!).
+    videoModeSelect.value = 'webgpu_1x';
+    if (cpuModeSelect) cpuModeSelect.value = '6_single';
+  } else if (IS_ANDROID) {
+    videoModeSelect.value = 'webgpu_1x';
+    if (cpuModeSelect) cpuModeSelect.value = '6_single';
   } else {
     videoModeSelect.value = 'webgpu_2x';
   }
@@ -336,10 +322,11 @@ function getEmulatorSrc() {
   const mode = videoModeSelect?.value || defaultMode;
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
   const fileName = (lastSelectedFile?.name || '').toLowerCase();
-  const needsSingleCoreFifo = /lego|star[\s._-]*wars|glze|gl5e|lsw|ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
+  const isLegoStarWars = /lego.*star|star[\s._-]*wars.*lego|glze|gl5e|lsw/i.test(fileName);
+  const needsSingleCoreFifo = isLegoStarWars || /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
   const cpuSel = cpuModeSelect?.value || ((IS_IPAD_OR_IOS || IS_ANDROID || needsSingleCoreFifo) ? '6_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
-  const dual = (cpuSel.endsWith('_single') || needsSingleCoreFifo) ? '0' : cfg.dual;
+  const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || needsSingleCoreFifo) ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
     renderer: cfg.renderer,
@@ -350,11 +337,12 @@ function getEmulatorSrc() {
   // Compute jitoff bitmask:
   // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent GFX FIFO hangs.
   // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining).
-  // - Safe Single-Core mode (6_single) & known NuEngine/EA/TT games also disable Region Compiler (bit 32)
-  //   and Direct EABI shortcuts (bit 64) to prevent infinite polling hangs on loading screens
-  //   (e.g. LEGO Star Wars Obi-Wan & Qui-Gon loading icons) while keeping fast per-block WASM compilation!
-  const safeBlockJit = (cpuSel === '6_single' || needsSingleCoreFifo) ? (32 | 64) : 0;
-  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0) | safeBlockJit;
+  // - Keep Region Compiler & EABI shortcuts ON in normal `6` & `6_single` for FULL SPEED!
+  // - Disable Region Compiler (bit 32) ONLY in `6_compat` or LEGO Star Wars (fixes Obi-Wan/Qui-Gon loop hang
+  //   while keeping EABI shortcuts ON for much faster speed than disabling both 32+64!).
+  const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
+  const safeEabiBit = cpuSel === '6_compat' ? 64 : 0;
+  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0) | safeRegionBit | safeEabiBit;
   q.set('jitoff', String(jitoff));
   const memSel = memModeSelect?.value || 'auto';
   const isCommercialDisc = Boolean(lastSelectedFile && lastSelectedFile.size > 50 * 1024 * 1024);

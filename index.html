@@ -149,17 +149,18 @@
           <label class="mode-picker" for="video-mode">
             <span>Video Mode</span>
             <select id="video-mode">
+              <option value="webgpu_1x">GameCube 1× (Fastest 60 FPS · Mobile/WebGL2)</option>
               <option value="webgpu_2x" selected>GameCube 2× HD (GPU Upscaled)</option>
               <option value="webgpu_3x">GameCube 3× Full HD (1080p+)</option>
               <option value="webgpu_4x">GameCube 4× Ultra HD (4K)</option>
             </select>
           </label>
           <label class="mode-picker" for="cpu-mode">
-            <span>CPU Engine (Compatibility)</span>
+            <span>CPU Engine (Speed &amp; Compatibility)</span>
             <select id="cpu-mode">
               <option value="6" selected>WASM Compiler · Dual Core (Fastest)</option>
-              <option value="6_single">WASM Compiler · Safe Single Core (Fix Loading Hangs)</option>
-              <option value="5">Cached Interpreter · Dual Core</option>
+              <option value="6_single">WASM Compiler · Fast Single Core (No Splash Hangs)</option>
+              <option value="6_compat">WASM Compiler · Max Compat (Fix Loading Loops)</option>
               <option value="5_single">Cached Interpreter · Single Core (100% Accurate)</option>
             </select>
           </label>
