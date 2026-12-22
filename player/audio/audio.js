@@ -35,8 +35,11 @@ async function prepare(context) {
 
 // Call synchronously in the real Power gesture, even when boot itself is queued.
 export function unlockAudio(event) {
-  if (!event?.isTrusted || muted || lastGesture === event) return;
-  lastGesture = event;
+  if (muted) return;
+  if (event) {
+    if (!event.isTrusted || lastGesture === event) return;
+    lastGesture = event;
+  }
   requested = true;
   if (ctx?.state === 'closed') reset(ctx);
   try {
@@ -73,8 +76,8 @@ export function detachAudio(buffer) {
 function retryOnGesture(event) {
   if ((requested || latest) && (!node || ctx?.state !== 'running')) unlockAudio(event);
 }
-for (const name of ['click', 'pointerup', 'keydown', 'drop'])
-  addEventListener(name, retryOnGesture, true);
+for (const name of ['touchstart', 'pointerdown', 'click', 'pointerup', 'keydown', 'drop'])
+  addEventListener(name, retryOnGesture, { capture: true, passive: true });
 
 export function setMuted(value) {
   muted = value;
