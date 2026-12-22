@@ -95,6 +95,7 @@ let emulatorMounted = false;
 let pendingFile = null;
 let pendingDemoUrl = null;
 let lastSelectedFile = null;
+let lastSelectedGameId = '';
 let lastDemoUrl = null;
 let siteFullscreenActive = false;
 let currentGameTitle = '';
@@ -321,8 +322,12 @@ function getEmulatorSrc() {
   const mode = videoModeSelect?.value || defaultMode;
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
   const fileName = (lastSelectedFile?.name || '').toLowerCase();
-  const isLegoStarWars = /lego.*star|star[\s._-]*wars.*lego|glze|gl5e|lsw/i.test(fileName);
-  const needsSingleCoreFifo = isLegoStarWars || /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
+  const gameId = (lastSelectedGameId || '').toUpperCase();
+  const isLegoStarWars = /^(G5L|GL5|GL7|GLZ)/.test(gameId) ||
+    /lego.*star|star[\s._-]*wars|lego[\s._-]*sw|g5l[ejp]|gl7[ejp]|gl5[ejp]|glz[ejp]|lsw/i.test(fileName);
+  const needsSingleCoreFifo = isLegoStarWars ||
+    /^(GXX|GSW|GM8|GFZ|GTL)/.test(gameId) ||
+    /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
   const cpuSel = cpuModeSelect?.value || (needsSingleCoreFifo ? '6_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
   const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || needsSingleCoreFifo) ? '0' : cfg.dual;
@@ -336,11 +341,11 @@ function getEmulatorSrc() {
   // Compute jitoff bitmask:
   // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent GFX FIFO hangs.
   // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining).
-  // - Keep Region Compiler & EABI shortcuts ON in normal `6` & `6_single` for FULL SPEED!
-  // - Disable Region Compiler (bit 32) ONLY in `6_compat` or LEGO Star Wars (fixes Obi-Wan/Qui-Gon loop hang
-  //   while keeping EABI shortcuts ON for much faster speed than disabling both 32+64!).
+  // - Keep Region Compiler & EABI shortcuts ON in normal `6` & `6_single` for FULL SPEED.
+  // - For LEGO Star Wars (and `6_compat`), disable BOTH Region Compiler (bit 32) AND Direct EABI
+  //   shortcuts (bit 64) to prevent both loading-screen loops AND combat/lightsaber-swing freezes!
   const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
-  const safeEabiBit = cpuSel === '6_compat' ? 64 : 0;
+  const safeEabiBit = (cpuSel === '6_compat' || isLegoStarWars) ? 64 : 0;
   const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0) | safeRegionBit | safeEabiBit;
   q.set('jitoff', String(jitoff));
   const memSel = memModeSelect?.value || 'auto';
@@ -439,7 +444,26 @@ function setGameActiveUi(title, subtitle = '') {
   }
 }
 
-function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
+async function readDiscGameId(file) {
+  try {
+    if (!file || file.size < 64) return '';
+    const buf = await file.slice(0, 64).arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    // Standard GameCube ISO/GCM has 6-char ASCII Game ID at offset 0 (e.g. G5LE64, GL7E64)
+    const head = String.fromCharCode(...bytes.slice(0, 6));
+    if (/^[GDPU][A-Z0-9]{5}$/.test(head)) return head;
+    // RVZ / WIA stores the 6-char disc header starting at byte 0x58 (check up to 128 bytes if needed)
+    if (head.startsWith('RVZ') || head.startsWith('WIA')) {
+      const buf2 = await file.slice(0x50, 0x90).arrayBuffer();
+      const str2 = String.fromCharCode(...new Uint8Array(buf2));
+      const m = str2.match(/[GDPU][A-Z0-9]{5}/);
+      if (m) return m[0];
+    }
+  } catch {}
+  return '';
+}
+
+async function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   if (!file) return;
   if (/\.(zip|7z|rar)$/i.test(file.name)) {
     const msg = `Extract ${file.name} first and select the .iso, .gcm, or .rvz disc image inside.`;
@@ -458,6 +482,12 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
     fileStatus.textContent = `SELECTED: ${file.name} · ${size} · READY TO PLAY`;
     fileStatus.classList.add('selected');
   }
+  setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · GAMECUBE DISC`);
+  enterSiteFullscreen({ requestNative: true });
+
+  lastSelectedGameId = await readDiscGameId(file);
+  if (lastSelectedFile !== file) return;
+
   if (playerWarning) {
     const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
     if (/\.nkit\.iso$/i.test(file.name)) {
@@ -468,8 +498,6 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   }
 
   ensureEmulatorLoaded(forceReload);
-  setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · GAMECUBE DISC`);
-  enterSiteFullscreen({ requestNative: true });
 
   if (emulatorReady && !forceReload) {
     postToEmulator({
@@ -487,6 +515,7 @@ function launchBuiltInDemo({ url = 'games/blockamok/blockamok.dol', title = 'Blo
   const demoUrl = url;
   const demoTitle = title;
   lastSelectedFile = null;
+  lastSelectedGameId = '';
   pendingFile = null;
   lastDemoUrl = { url: demoUrl, title: demoTitle };
 
@@ -764,6 +793,11 @@ window.addEventListener('message', async (event) => {
     } else if (data.gpuInfo && playerWarning && emulatorMounted && !data.notice) {
       playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
     }
+  } else if (data.type === 'gamecube:switch-safe-cpu') {
+    if (cpuModeSelect) {
+      cpuModeSelect.value = '5_single';
+    }
+    reloadEmulatorWithCurrentSettings();
   } else if (data.type === 'gamecube:error') {
     const msg = data.message || 'Could not load disc image.';
     if (playerWarning) {
