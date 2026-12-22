@@ -51,6 +51,7 @@ const sidebarGameTitle = document.querySelector('#sidebar-game-title');
 const sidebarGameSubtitle = document.querySelector('#sidebar-game-subtitle');
 const videoModeSelect = document.querySelector('#video-mode');
 const cpuModeSelect = document.querySelector('#cpu-mode');
+const clockModeSelect = document.querySelector('#clock-mode');
 const memModeSelect = document.querySelector('#mem-mode');
 
 const IS_IPAD = /iPad/i.test(navigator.userAgent) ||
@@ -348,11 +349,15 @@ function getEmulatorSrc() {
     dual
   });
   // On iOS/iPadOS JIT is completely removed (Cached Interpreter cpu=5, Zeta-style No-JIT).
-  // Scale emulated GameCube CPU clock to 35% (Overclock=0.35) + FastDisc + SkipDupXFB so No-JIT runs
-  // at full real-time console speed instead of slow-motion!
-  if (IS_IPAD_OR_IOS || cpu === '5') {
-    q.set('clock', IS_IPAD_OR_IOS ? '0.35' : '0.40');
-  } else if (cpu === '6') {
+  // Scale emulated GameCube CPU clock (default 28% on iOS) + FastDisc + SkipDupXFB + FPRF/NaN off
+  // so No-JIT runs at full real-time console speed instead of slow-motion!
+  const clockSel = clockModeSelect?.value || 'auto';
+  if (clockSel !== 'auto') {
+    if (clockSel !== '1.00') q.set('clock', clockSel);
+  } else if (IS_IPAD_OR_IOS || cpu === '5') {
+    q.set('clock', IS_IPAD_OR_IOS ? '0.28' : '0.35');
+  }
+  if (!IS_IPAD_OR_IOS && cpu === '6') {
     const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
     const safeEabiBit = (cpuSel === '6_compat' || isLegoStarWars) ? 64 : 0;
     const jitoff = 128 | safeRegionBit | safeEabiBit;
@@ -590,6 +595,11 @@ if (cpuModeSelect) {
   cpuModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
 }
 
+if (clockModeSelect) {
+  clockModeSelect.value = 'auto';
+  clockModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
+}
+
 if (memModeSelect) {
   memModeSelect.value = 'auto';
   memModeSelect.addEventListener('change', reloadEmulatorWithCurrentSettings);
@@ -612,10 +622,10 @@ if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
-    ? 'iPad No-JIT Turbo Mode ready (Cached Interpreter · 35% Clock Boost · 1× Retina GPU · Auto 448 MiB) — tap any game to launch.'
+    ? 'iPad No-JIT Turbo Mode ready (Cached Interpreter · 28% Clock Boost · 1× Retina GPU · Auto 448 MiB) — tap any game to launch.'
     : IS_ANDROID
       ? `Android Console Mode ready (Dual-Core WASM JIT · 1× GPU · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
-      : 'iPhone No-JIT Turbo Mode ready (Cached Interpreter · 35% Clock Boost · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
+      : 'iPhone No-JIT Turbo Mode ready (Cached Interpreter · 28% Clock Boost · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
 }
 
 if (fileInput) {
