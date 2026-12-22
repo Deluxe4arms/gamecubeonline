@@ -157,10 +157,10 @@
           <label class="mode-picker" for="cpu-mode">
             <span>CPU Engine (Compatibility)</span>
             <select id="cpu-mode">
-              <option value="6" selected>WebAssembly Block Compiler (Fastest)</option>
-              <option value="6_single">WASM Compiler · Accurate FIFO (Fix Desync)</option>
-              <option value="5">WebAssembly Cached Interpreter (iOS Safe)</option>
-              <option value="5_single">Cached Interpreter · Single Core (Max Compat)</option>
+              <option value="6" selected>WASM Compiler · Dual Core (Fastest)</option>
+              <option value="6_single">WASM Compiler · Safe Single Core (Fix Loading Hangs)</option>
+              <option value="5">Cached Interpreter · Dual Core</option>
+              <option value="5_single">Cached Interpreter · Single Core (100% Accurate)</option>
             </select>
           </label>
           <label class="mode-picker" for="mem-mode">

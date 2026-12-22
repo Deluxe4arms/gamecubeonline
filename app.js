@@ -336,7 +336,7 @@ function getEmulatorSrc() {
   const mode = videoModeSelect?.value || defaultMode;
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
   const fileName = (lastSelectedFile?.name || '').toLowerCase();
-  const needsSingleCoreFifo = /lego|star[\s._-]*wars|ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
+  const needsSingleCoreFifo = /lego|star[\s._-]*wars|glze|gl5e|lsw|ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
   const cpuSel = cpuModeSelect?.value || ((IS_IPAD_OR_IOS || IS_ANDROID || needsSingleCoreFifo) ? '6_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
   const dual = (cpuSel.endsWith('_single') || needsSingleCoreFifo) ? '0' : cfg.dual;
@@ -348,10 +348,13 @@ function getEmulatorSrc() {
     dual
   });
   // Compute jitoff bitmask:
-  // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent splash-screen/GFX FIFO hangs
-  //   (e.g. LEGO Star Wars TT Games/LucasArts/Eidos splash, SSX 3, EA/TT titles).
-  // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining) so cpu=6 runs fast without crashing Safari.
-  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
+  // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent GFX FIFO hangs.
+  // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining).
+  // - Safe Single-Core mode (6_single) & known NuEngine/EA/TT games also disable Region Compiler (bit 32)
+  //   and Direct EABI shortcuts (bit 64) to prevent infinite polling hangs on loading screens
+  //   (e.g. LEGO Star Wars Obi-Wan & Qui-Gon loading icons) while keeping fast per-block WASM compilation!
+  const safeBlockJit = (cpuSel === '6_single' || needsSingleCoreFifo) ? (32 | 64) : 0;
+  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0) | safeBlockJit;
   q.set('jitoff', String(jitoff));
   const memSel = memModeSelect?.value || 'auto';
   const isCommercialDisc = Boolean(lastSelectedFile && lastSelectedFile.size > 50 * 1024 * 1024);
