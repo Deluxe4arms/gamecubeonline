@@ -213,9 +213,11 @@ class Instance {
     const budget = emulatorMemoryBudget({
       coarse: matchMedia('(pointer:coarse)').matches,
       userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints,
+      deviceMemory: navigator.deviceMemory,
       override: params.has('mem') ? +params.get('mem') : undefined,
     });
     wurl.searchParams.set('mem', String(budget.initialMiB));
+    if (budget.maxMiB) wurl.searchParams.set('maxmem', String(budget.maxMiB));
     wurl.searchParams.set('cardWriter', instances.length ? '0' : '1');
     if (budget.fixed) wurl.searchParams.set('grow', '0');
     this.worker = new Worker(wurl, { type: 'module' });

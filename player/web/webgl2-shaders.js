@@ -161,11 +161,11 @@ void main() {
   vec4 P0, P1, P2;
   vec3 N0, N1, N2;
   if ((components & 256u) != 0u) {
-    int posidx = int(posmtx.x);
+    int posidx = clamp(int(posmtx.x), 0, 61);
     P0 = vs.transformmatrices[posidx];
     P1 = vs.transformmatrices[posidx + 1];
     P2 = vs.transformmatrices[posidx + 2];
-    int normidx = (posidx >= 32) ? (posidx - 32) : posidx;
+    int normidx = clamp((posidx >= 32) ? (posidx - 32) : posidx, 0, 29);
     N0 = vs.normalmatrices[normidx].xyz;
     N1 = vs.normalmatrices[normidx + 1].xyz;
     N2 = vs.normalmatrices[normidx + 2].xyz;
@@ -269,7 +269,7 @@ void main() {
     } else {
       bool stq = bf(texMtxInfo, 1u, 1u) == 1u;
       if ((components & (1u << texgen)) != 0u) {
-        int tmp = int(rawtex[texgen].z);
+        int tmp = clamp(int(rawtex[texgen].z), 0, 61);
         output_tex = vec3(dot(coord, vs.transformmatrices[tmp]), dot(coord, vs.transformmatrices[tmp + 1]), 1.0);
         if (stq) output_tex.z = dot(coord, vs.transformmatrices[tmp + 2]);
       } else {
@@ -579,7 +579,7 @@ void main() {
           uint itc = bf(iref, 0u, 3u);
           if (itc >= numTexgen) itc = 0u;
           uint itexmap = bf(iref, 8u, 3u);
-          ivec2 sh = ((bt & 1u) != 0u) ? ps.indtexscale[bt >> 1u].zw : ps.indtexscale[bt >> 1u].xy;
+          ivec2 sh = clamp(((bt & 1u) != 0u) ? ps.indtexscale[bt >> 1u].zw : ps.indtexscale[bt >> 1u].xy, ivec2(0), ivec2(31));
           ivec2 iuv = fixuv[itc] >> sh;
           vec2 iscale = exp2(-vec2(sh));
           ivec4 isample = sampleTexture(itexmap, iuv, duvdx[itc] * iscale, duvdy[itc] * iscale);
@@ -716,18 +716,19 @@ void main() {
   if (fog_function != 0u) {
     float ze;
     if (bf(ps.fogParam3, 20u, 1u) == 0u) {
-      ze = (ps.fogf.x * 16777216.0) / float(ps.fogi.y - (zCoord >> ps.fogi.w));
+      float fdenom = float(ps.fogi.y - (zCoord >> clamp(ps.fogi.w, 0, 31)));
+      ze = (fdenom != 0.0) ? ((ps.fogf.x * 16777216.0) / fdenom) : 0.0;
     } else {
       ze = ps.fogf.x * float(zCoord) / 16777216.0;
     }
     if (bf(ps.fogRangeBase, 10u, 1u) != 0u) {
-      float offset = (2.0 * (rawpos.x / ps.fogf.w)) - 1.0 - ps.fogf.z;
+      float offset = (2.0 * (rawpos.x / max(ps.fogf.w, 1.0))) - 1.0 - ps.fogf.z;
       float floatindex = clamp(9.0 - abs(offset) * 9.0, 0.0, 9.0);
-      uint indexlower = uint(floatindex);
-      uint indexupper = indexlower + 1u;
+      uint indexlower = min(uint(floatindex), 10u);
+      uint indexupper = min(indexlower + 1u, 11u);
       float klower = pick4f(ps.fogrange[indexlower >> 2u], indexlower & 3u);
       float kupper = pick4f(ps.fogrange[indexupper >> 2u], indexupper & 3u);
-      float k = mix(klower, kupper, fract(floatindex));
+      float k = max(mix(klower, kupper, fract(floatindex)), 0.0001);
       ze *= sqrt(offset * offset + k * k) / k;
     }
     float fog = clamp(ze - ps.fogf.y, 0.0, 1.0);

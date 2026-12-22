@@ -493,7 +493,8 @@ export class GpuRenderer {
     if (!isDepth) entries.push({ binding: 1, resource: (linear || half) ? this.linear : this.nearest });
     entries.push({ binding: 2, resource: isDepth ? this.efbDepthView : this.efbColorView });
     const bg = this.device.createBindGroup({ layout: isDepth ? this.copyDepthLayout : this.copyLayout, entries });
-    const pass = this.enc().beginRenderPass({ colorAttachments: [{ view: dst.gpu.createView({ baseMipLevel: 0, mipLevelCount: 1 }), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    const dstView = dst.view0 || (dst.view0 = dst.gpu.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
+    const pass = this.enc().beginRenderPass({ colorAttachments: [{ view: dstView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(pl); pass.setBindGroup(0, bg, [a.offset]); pass.draw(3); pass.end();
     dst.used = this.serial;
   }

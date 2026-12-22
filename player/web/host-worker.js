@@ -127,13 +127,36 @@ self.onmessage = (e) => {
   }
 };
 
-// The page picks the memory size (phones get less); it can still grow up to 1 GiB if a game needs it.
-// Safari on iPhone reserves a shared memory's whole maximum up front and kills the tab if that is too
-// much, so phones get a fixed size (maximum = initial, no growth).
+// The page picks the memory size (mobile devices get tailored initial/max bounds);
+// Safari on iPhone/iPad reserves `maximum` up front, while 32-bit Android Chrome can fail
+// if `maximum` asks for 1024 MiB — gracefully step down if allocation fails.
 const q = new URL(self.location.href).searchParams;
-const memMiB = Math.max(320, Math.min(1024, +q.get('mem') || 640));
-const maxMiB = q.get('grow') === '0' ? memMiB : 1024;
-const wasmMemory = new WebAssembly.Memory({ initial: memMiB * 16, maximum: maxMiB * 16, shared: true });
+const reqMemMiB = Math.max(320, Math.min(1024, +q.get('mem') || 640));
+const reqMaxMiB = q.get('grow') === '0'
+  ? reqMemMiB
+  : Math.max(reqMemMiB, Math.min(1024, +q.get('maxmem') || 1024));
+
+function allocateSharedWasmMemory(initial, maximum) {
+  const attempts = [
+    [initial, maximum],
+    [initial, initial],
+    [384, 384],
+    [352, 352],
+    [320, 320],
+  ];
+  let lastErr = null;
+  for (const [ini, max] of attempts) {
+    if (ini > max) continue;
+    try {
+      const mem = new WebAssembly.Memory({ initial: ini * 16, maximum: max * 16, shared: true });
+      return { wasmMemory: mem, memMiB: ini, maxMiB: max };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('Could not allocate WebAssembly shared memory.');
+}
+const { wasmMemory, memMiB, maxMiB } = allocateSharedWasmMemory(reqMemMiB, reqMaxMiB);
 
 post({ t: 'log', s: `[startup] shared memory ${memMiB} MiB (max ${maxMiB}) created; loading the emulator…` });
 createDolphin({
