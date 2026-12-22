@@ -793,11 +793,10 @@ window.addEventListener('message', async (event) => {
     } else if (data.gpuInfo && playerWarning && emulatorMounted && !data.notice) {
       playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
     }
-  } else if (data.type === 'gamecube:switch-safe-cpu') {
-    if (cpuModeSelect) {
-      cpuModeSelect.value = '5_single';
+  } else if (data.type === 'gamecube:cpu-synced' && data.cpuMode) {
+    if (cpuModeSelect && ['6', '6_single', '6_compat', '5_single'].includes(data.cpuMode)) {
+      cpuModeSelect.value = data.cpuMode;
     }
-    reloadEmulatorWithCurrentSettings();
   } else if (data.type === 'gamecube:error') {
     const msg = data.message || 'Could not load disc image.';
     if (playerWarning) {
