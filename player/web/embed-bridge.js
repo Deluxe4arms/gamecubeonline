@@ -29,8 +29,8 @@ if (IS_IPAD_OR_IOS || IS_ANDROID) {
     const dualEl = document.getElementById('dual');
     const cpuEl = document.getElementById('cpu');
     if (irEl && !params.has('ir')) irEl.value = '1';
-    if (dualEl && !params.has('dual')) dualEl.checked = false;
-    if (cpuEl && !params.has('cpu')) cpuEl.value = '5';
+    if (dualEl && !params.has('dual')) dualEl.checked = true;
+    if (cpuEl && !params.has('cpu')) cpuEl.value = '6';
   }
 }
 

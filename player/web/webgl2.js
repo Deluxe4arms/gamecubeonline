@@ -160,9 +160,16 @@ export class WebGL2Renderer {
     this.boundSam = new Array(8).fill(null);
     this.lastLevelsKey = '';
     this.onEfb = false;
+    this.lastSc0 = -1; this.lastSc1 = -1; this.lastSc2 = -1; this.lastSc3 = -1;
+    this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1;
+    this.lastVao = null;
     this.contextLost = false;
     this._onContextLost = (e) => { e.preventDefault(); this.contextLost = true; this.stats.errors++; this.log('WebGL2 context lost (GPU reset)'); };
     this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
+    this._wakeCh = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
+    if (this._wakeCh) {
+      this._wakeCh.port1.onmessage = () => { if (this.running) { this.drain(16); this.armWait(); } };
+    }
 
     // 1x1 white fallback texture + linear/nearest samplers
     this.dummyTex = gl.createTexture();
@@ -193,7 +200,7 @@ export class WebGL2Renderer {
     this.armWait();
   }
 
-  copySlice(ptr, copyBytes, outBytes = copyBytes) {
+  copyIntoBuf(ptr, copyBytes, outBytes = copyBytes) {
     const total = Math.max(copyBytes, outBytes);
     if (total > this.copyBuf.byteLength) {
       let next = this.copyBuf.byteLength || 65536;
@@ -204,6 +211,11 @@ export class WebGL2Renderer {
     const actual = Math.max(0, safeEnd - ptr);
     if (actual > 0) this.copyBuf.set(this.u8.subarray(ptr, ptr + actual), 0);
     if (total > actual) this.copyBuf.fill(0, actual, total);
+    return total;
+  }
+
+  copySlice(ptr, copyBytes, outBytes = copyBytes) {
+    const total = this.copyIntoBuf(ptr, copyBytes, outBytes);
     return new Uint8Array(this.copyBuf.buffer, 0, total);
   }
 
@@ -294,10 +306,14 @@ export class WebGL2Renderer {
     if (!this.running || !Atomics.waitAsync) return;
     const idx = (this.shared + S.CMD_W) >> 2;
     const res = Atomics.waitAsync(this.i32, idx, Atomics.load(this.i32, idx), 250);
-    const go = () => { if (this.running) { this.drain(8); setTimeout(() => this.armWait(), 0); } };
-    if (res.async) res.value.then(go); else setTimeout(go, 0);
+    const wake = () => {
+      if (!this.running) return;
+      if (this._wakeCh) this._wakeCh.port2.postMessage(null);
+      else setTimeout(() => { if (this.running) { this.drain(16); this.armWait(); } }, 0);
+    };
+    if (res.async) res.value.then(wake); else wake();
   }
-  frame() { this.drain(12); }
+  frame() { this.drain(20); }
   drain(budgetMs) {
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
@@ -313,7 +329,11 @@ export class WebGL2Renderer {
       try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
       r += len;
       Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if ((++n & 31) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
+      if (op === OP.PRESENT) {
+        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+        break; // Let browser swap & composite cleanly right at frame boundary!
+      }
+      if ((++n & 63) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
     }
     Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
   }
@@ -367,6 +387,7 @@ export class WebGL2Renderer {
       gl.clearColor(0, 0, 0, 0);
       gl.clearDepth(0.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      this.lastSc0 = -1; this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1;
     }
   }
 
@@ -572,44 +593,60 @@ export class WebGL2Renderer {
     }
     if (levelsChanged && gp.uTexLevels) gl.uniform1iv(gp.uTexLevels, this.texLevelsArr);
 
-    // Scissor (row 0 = top of FBO, matching top-left GameCube coordinates!)
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(sc[0], sc[1], sc[2], sc[3]);
-
-    // Culling (cp.y was negated in VS -> CW becomes CCW!)
-    gl.frontFace(gl.CCW);
-    if (prim >= 2 && (cull === 1 || cull === 2)) {
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(cull === 1 ? gl.BACK : gl.FRONT);
-    } else {
-      gl.disable(gl.CULL_FACE);
+    // Scissor (row 0 = top of FBO, cached to cut redundant WebGL2 IPC calls)
+    if (this.lastSc0 !== sc[0] || this.lastSc1 !== sc[1] || this.lastSc2 !== sc[2] || this.lastSc3 !== sc[3]) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(sc[0], sc[1], sc[2], sc[3]);
+      this.lastSc0 = sc[0]; this.lastSc1 = sc[1]; this.lastSc2 = sc[2]; this.lastSc3 = sc[3];
     }
 
-    // Depth state
-    const testEnable = (ds & 1) !== 0, zUpdate = ((ds >> 1) & 1) !== 0, func = (ds >> 2) & 7;
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(testEnable ? this.DEPTH_FUNC[func] : gl.ALWAYS);
-    gl.depthMask(testEnable && zUpdate);
-
-    // Blend & color write mask
-    let blendEnable = bs & 1, logic = (bs >> 1) & 1, colorUpdate = (bs >> 3) & 1, alphaUpdate = (bs >> 4) & 1;
-    let subtract = (bs >> 5) & 1, subtractA = (bs >> 6) & 1;
-    let dstF = (bs >> 8) & 7, srcF = (bs >> 11) & 7, dstFA = (bs >> 14) & 7, srcFA = (bs >> 17) & 7;
-    if (logic) {
-      const ap = LOGIC_APPROX[(bs >> 20) & 15];
-      if (ap[0]) { blendEnable = 1; subtract = subtractA = ap[1]; srcF = srcFA = ap[2]; dstF = dstFA = ap[3]; }
-    }
-    gl.colorMask(!!colorUpdate, !!colorUpdate, !!colorUpdate, !!alphaUpdate);
-    if (blendEnable) {
-      gl.enable(gl.BLEND);
-      gl.blendEquationSeparate(subtract ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD, subtractA ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
-      gl.blendFuncSeparate(this.SRC_FACTOR[srcF], this.DST_FACTOR[dstF], this.SRC_FACTOR[srcFA], this.DST_FACTOR[dstFA]);
-    } else {
-      gl.disable(gl.BLEND);
+    // Culling (cp.y was negated in VS -> CW becomes CCW!, cached)
+    const cullKey = (prim >= 2 && (cull === 1 || cull === 2)) ? cull : 0;
+    if (this.lastCullKey !== cullKey) {
+      gl.frontFace(gl.CCW);
+      if (cullKey === 1 || cullKey === 2) {
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(cullKey === 1 ? gl.BACK : gl.FRONT);
+      } else {
+        gl.disable(gl.CULL_FACE);
+      }
+      this.lastCullKey = cullKey;
     }
 
-    // Upload vertices & indices into ring buffers (no pipeline stall)
-    gl.bindVertexArray(this.gxVao);
+    // Depth state (cached)
+    if (this.lastDs !== ds) {
+      const testEnable = (ds & 1) !== 0, zUpdate = ((ds >> 1) & 1) !== 0, func = (ds >> 2) & 7;
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(testEnable ? this.DEPTH_FUNC[func] : gl.ALWAYS);
+      gl.depthMask(testEnable && zUpdate);
+      this.lastDs = ds;
+    }
+
+    // Blend & color write mask (cached)
+    if (this.lastBs !== bs) {
+      let blendEnable = bs & 1, logic = (bs >> 1) & 1, colorUpdate = (bs >> 3) & 1, alphaUpdate = (bs >> 4) & 1;
+      let subtract = (bs >> 5) & 1, subtractA = (bs >> 6) & 1;
+      let dstF = (bs >> 8) & 7, srcF = (bs >> 11) & 7, dstFA = (bs >> 14) & 7, srcFA = (bs >> 17) & 7;
+      if (logic) {
+        const ap = LOGIC_APPROX[(bs >> 20) & 15];
+        if (ap[0]) { blendEnable = 1; subtract = subtractA = ap[1]; srcF = srcFA = ap[2]; dstF = dstFA = ap[3]; }
+      }
+      gl.colorMask(!!colorUpdate, !!colorUpdate, !!colorUpdate, !!alphaUpdate);
+      if (blendEnable) {
+        gl.enable(gl.BLEND);
+        gl.blendEquationSeparate(subtract ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD, subtractA ? gl.FUNC_REVERSE_SUBTRACT : gl.FUNC_ADD);
+        gl.blendFuncSeparate(this.SRC_FACTOR[srcF], this.DST_FACTOR[dstF], this.SRC_FACTOR[srcFA], this.DST_FACTOR[dstFA]);
+      } else {
+        gl.disable(gl.BLEND);
+      }
+      this.lastBs = bs;
+    }
+
+    // Upload vertices & indices into ring buffers (zero typed-array allocation per draw!)
+    if (this.lastVao !== this.gxVao) {
+      gl.bindVertexArray(this.gxVao);
+      this.lastVao = this.gxVao;
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     const vboBase = (this.vboOff + 15) & ~15;
     if (vboBase + vbytes > this.vboCap) {
@@ -620,7 +657,8 @@ export class WebGL2Renderer {
       this.vboOff = vboBase;
     }
     const drawVboOff = this.vboOff;
-    gl.bufferSubData(gl.ARRAY_BUFFER, drawVboOff, this.copySlice(vptr, vbytes));
+    const vLen = this.copyIntoBuf(vptr, vbytes);
+    gl.bufferSubData(gl.ARRAY_BUFFER, drawVboOff, this.copyBuf, 0, vLen);
     this.vboOff += vbytes;
 
     const ibytes = nidx * 2;
@@ -634,7 +672,8 @@ export class WebGL2Renderer {
       this.iboOff = iboBase;
     }
     const drawIboOff = this.iboOff;
-    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, drawIboOff, this.copySlice(iptr, ibytes));
+    const iLen = this.copyIntoBuf(iptr, ibytes);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, drawIboOff, this.copyBuf, 0, iLen);
     this.iboOff += ibytes;
 
     let newEnabled = 0;
@@ -692,6 +731,7 @@ export class WebGL2Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.ALWAYS);
     gl.depthMask(!!zEn);
+    this.lastSc0 = -1; this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1; this.lastVao = this.emptyVao;
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -734,6 +774,7 @@ export class WebGL2Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.colorMask(true, true, true, true);
+    this.lastSc0 = -1; this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1; this.lastVao = this.emptyVao;
 
     gl.useProgram(cp.prog);
     this.boundProg = cp.prog;
@@ -783,6 +824,7 @@ export class WebGL2Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.colorMask(true, true, true, true);
+    this.lastSc0 = -1; this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1; this.lastVao = this.emptyVao;
 
     gl.useProgram(this.blitProg.prog);
     this.boundProg = this.blitProg.prog;
@@ -832,7 +874,6 @@ export class WebGL2Renderer {
       if (this.copyBuf.byteLength > 512 * 1024) {
         this.copyBuf = new Uint8Array(256 * 1024);
       }
-      this.gl.flush();
     }
     this.stats.frames++;
     this.stats.drawsLast = this.stats.draws;
