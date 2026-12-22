@@ -77,11 +77,18 @@ const VIDEO_MODE_PARAMS = {
 };
 
 if (videoModeSelect) {
-  if (IS_IPAD_OR_IOS || IS_LOW_RAM_MOBILE || IS_ANDROID) {
-    // Console Mode on iPad/iPhone/Android: 1x GPU with smooth linear Retina scaling (4x fewer pixels
-    // than 2x HD) + Dual-Core WASM Compiler (runs CPU & GPU FIFO in parallel on multi-core Apple/ARM
-    // silicon!). Games needing single-core FIFO (LEGO Star Wars, SSX, Rogue, Metroid, F-Zero) are
-    // switched automatically per-title in getEmulatorSrc().
+  if (IS_IPAD_OR_IOS) {
+    // iOS / iPadOS (Zeta-style No-JIT Console Mode): completely remove dynamic WASM JIT on iOS
+    // and run Dolphin's Cached Interpreter (cpu=5) directly on Apple Silicon — zero WebKit JIT
+    // rejections, zero saber-swing/combat JIT miscompiles, zero executable JIT memory spikes!
+    videoModeSelect.value = 'webgpu_1x';
+    if (cpuModeSelect) {
+      for (const opt of [...cpuModeSelect.options]) {
+        if (opt.value.startsWith('6')) opt.remove();
+      }
+      cpuModeSelect.value = '5_dual';
+    }
+  } else if (IS_LOW_RAM_MOBILE || IS_ANDROID) {
     videoModeSelect.value = 'webgpu_1x';
     if (cpuModeSelect) cpuModeSelect.value = '6';
   } else {
@@ -328,8 +335,10 @@ function getEmulatorSrc() {
   const needsSingleCoreFifo = isLegoStarWars ||
     /^(GXX|GSW|GM8|GFZ|GTL)/.test(gameId) ||
     /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
-  const cpuSel = cpuModeSelect?.value || (needsSingleCoreFifo ? '6_single' : '6');
-  const cpu = cpuSel.startsWith('5') ? '5' : '6';
+  const cpuSel = IS_IPAD_OR_IOS
+    ? (cpuModeSelect?.value === '5_single' || needsSingleCoreFifo ? '5_single' : '5_dual')
+    : (cpuModeSelect?.value || (needsSingleCoreFifo ? '6_single' : '6'));
+  const cpu = (IS_IPAD_OR_IOS || cpuSel.startsWith('5')) ? '5' : '6';
   const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || needsSingleCoreFifo) ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
@@ -338,16 +347,14 @@ function getEmulatorSrc() {
     cpu,
     dual
   });
-  // Compute jitoff bitmask:
-  // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent GFX FIFO hangs.
-  // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining).
-  // - Keep Region Compiler & EABI shortcuts ON in normal `6` & `6_single` for FULL SPEED.
-  // - For LEGO Star Wars (and `6_compat`), disable BOTH Region Compiler (bit 32) AND Direct EABI
-  //   shortcuts (bit 64) to prevent both loading-screen loops AND combat/lightsaber-swing freezes!
-  const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
-  const safeEabiBit = (cpuSel === '6_compat' || isLegoStarWars) ? 64 : 0;
-  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0) | safeRegionBit | safeEabiBit;
-  q.set('jitoff', String(jitoff));
+  // On iOS/iPadOS JIT is completely removed (Cached Interpreter cpu=5, Zeta-style No-JIT).
+  // On desktop/Android compute jitoff bitmask for WASM JIT (cpu=6):
+  if (!IS_IPAD_OR_IOS && cpu === '6') {
+    const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
+    const safeEabiBit = (cpuSel === '6_compat' || isLegoStarWars) ? 64 : 0;
+    const jitoff = 128 | safeRegionBit | safeEabiBit;
+    q.set('jitoff', String(jitoff));
+  }
   const memSel = memModeSelect?.value || 'auto';
   const isCommercialDisc = Boolean(lastSelectedFile && lastSelectedFile.size > 50 * 1024 * 1024);
   if (memSel !== 'auto') {
@@ -602,10 +609,10 @@ if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
-    ? 'iPad Console Mode ready (Dual-Core WASM JIT · 1× Retina GPU · Auto 448 MiB for discs) — tap any game to launch.'
+    ? 'iPad No-JIT Console Mode ready (Cached Interpreter · 1× Retina GPU · Auto 448 MiB for discs) — tap any game to launch.'
     : IS_ANDROID
       ? `Android Console Mode ready (Dual-Core WASM JIT · 1× GPU · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
-      : 'iPhone Console Mode ready (Dual-Core WASM JIT · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
+      : 'iPhone No-JIT Console Mode ready (Cached Interpreter · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
 }
 
 if (fileInput) {
@@ -794,7 +801,7 @@ window.addEventListener('message', async (event) => {
       playerWarning.textContent = `${data.gpuInfo}${data.stats ? ` · ${data.stats}` : ''}`;
     }
   } else if (data.type === 'gamecube:cpu-synced' && data.cpuMode) {
-    if (cpuModeSelect && ['6', '6_single', '6_compat', '5_single'].includes(data.cpuMode)) {
+    if (cpuModeSelect && [...cpuModeSelect.options].some((o) => o.value === data.cpuMode)) {
       cpuModeSelect.value = data.cpuMode;
     }
   } else if (data.type === 'gamecube:error') {
