@@ -302,8 +302,10 @@ class Instance {
   removeDiskState(path) { this.worker.postMessage({ t: 'disk-remove', path }); }
   writePad() { if (this.ready) this.f32.set(padState, (this.shared + S.PAD) >> 2); }
   boot(file, name) {
+    const cpuVal = isIOS() && $('cpu').value === '6' ? '5' : $('cpu').value;
+    if (cpuVal !== $('cpu').value) $('cpu').value = cpuVal;
     this.cmd('set backend ' + ({ webgpu: 'WebGPU', software: 'Software Renderer', none: 'Null' })[this.backend]);
-    this.cmd('set cpu ' + $('cpu').value);
+    this.cmd('set cpu ' + cpuVal);
     this.cmd('set dualcore ' + ($('dual').checked ? 1 : 0));
     this.cmd('set ir ' + $('ir').value);
     this.cmd('set speed ' + ($('uncap').checked ? 0 : 1));
@@ -410,8 +412,17 @@ function saveSafeGameTier(file, name, tier) {
   } catch { /* ignore */ }
 }
 function applySavedSafeProfile(file, name) {
-  if (!file || !name || params.get('cpu') === '5') return;
+  if (!file || !name) return;
   const tier = safeGamesMap()[`${name}|${file.size}`];
+  if (isIOS()) {
+    $('cpu').value = '5';
+    if (tier === 'safe') {
+      $('dual').checked = false;
+      window.gcwSyncCpuMode?.('5_single');
+    }
+    return;
+  }
+  if (params.get('cpu') === '5') return;
   if (tier === 'safe') {
     $('cpu').value = '5';
     $('dual').checked = false;
@@ -867,7 +878,9 @@ function captureHoldFrame(inst) {
 function maybeRunAutoCheckpoint(now) {
   if (autoCheckpointBusy || autoRecovering || snapshotBusy || pendingAutoRestore) return;
   if (document.visibilityState !== 'visible') return;
-  if ($('cpu').value !== '6' || !current?.file || !/\.(iso|gcm|rvz|gcz|ciso|wia)$/i.test(current.name)) return;
+  // Run rolling silent checkpoints while on JIT or Dual Core (so a rare dual-core FIFO freeze on iOS
+  // No-JIT mode can also self-heal silently into 5_single right where you left off!).
+  if (($('cpu').value !== '6' && !$('dual').checked) || !current?.file || !/\.(iso|gcm|rvz|gcz|ciso|wia)$/i.test(current.name)) return;
   const g = gameInstance();
   if (!g?.ready || g.state() !== 2 || g.shown() < 150) return;
   // Take first silent checkpoint ~5s after live frames start, then refresh every 35s.
@@ -912,12 +925,12 @@ async function autoRecoverFromFreeze(reason) {
   const curCpu = $('cpu').value;
   const curDual = $('dual').checked;
   const curJit = effectiveJitOff();
-  if (curCpu === '6' && (curDual || (curJit & 96) !== 96)) {
+  if (!isIOS() && curCpu === '6' && (curDual || (curJit & 96) !== 96)) {
     $('dual').checked = false;
     runtimeJitOffOverride = 32 | 64 | 128;
     saveSafeGameTier(current.file, current.name, 'compat');
     window.gcwSyncCpuMode?.('6_compat');
-  } else if (curCpu === '6') {
+  } else if (curCpu === '6' || curDual) {
     $('cpu').value = '5';
     $('dual').checked = false;
     saveSafeGameTier(current.file, current.name, 'safe');
@@ -1032,6 +1045,13 @@ requestAnimationFrame(tick);
 if (params.has('safe')) $('renderer').value = 'software';   // safe mode after a crash: no WebGPU
 if (params.has('renderer')) $('renderer').value = params.get('renderer');
 if (params.has('cpu')) $('cpu').value = params.get('cpu');
+if (isIOS()) {
+  // Remove WASM JIT completely on iOS/iPadOS (Zeta-style No-JIT Cached Interpreter).
+  for (const opt of [...$('cpu').options]) {
+    if (opt.value === '6') opt.remove();
+  }
+  if ($('cpu').value !== '0') $('cpu').value = '5';
+}
 if (params.has('ir')) $('ir').value = params.get('ir');
 if (params.has('uncap')) $('uncap').checked = true;
 if (params.has('dual')) $('dual').checked = params.get('dual') !== '0';  // on by default; ?dual=0 turns it off

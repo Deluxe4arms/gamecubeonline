@@ -29,8 +29,13 @@ if (IS_IPAD_OR_IOS || IS_ANDROID) {
     const dualEl = document.getElementById('dual');
     const cpuEl = document.getElementById('cpu');
     if (irEl && !params.has('ir')) irEl.value = '1';
-    if (dualEl && !params.has('dual')) dualEl.checked = false;
-    if (cpuEl && !params.has('cpu')) cpuEl.value = '6';
+    if (dualEl && !params.has('dual')) dualEl.checked = true;
+    if (cpuEl) {
+      for (const opt of [...cpuEl.options]) {
+        if (opt.value === '6') opt.remove();
+      }
+      cpuEl.value = '5';
+    }
   }
 }
 
