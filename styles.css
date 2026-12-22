@@ -144,12 +144,12 @@ button, select, label.button, label.stage-btn {
   cursor: pointer;
 }
 
-/* Main tvOS Content Shell */
+/* Main tvOS Content Shell — balanced widescreen spacing */
 .tvos-shell {
   width: 100%;
-  max-width: 1280px;
+  max-width: min(1620px, 94vw);
   margin: 0 auto;
-  padding: 28px max(clamp(16px, 4vw, 44px), env(safe-area-inset-right)) 56px max(clamp(16px, 4vw, 44px), env(safe-area-inset-left));
+  padding: 22px max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-right)) 48px max(clamp(16px, 2.6vw, 40px), env(safe-area-inset-left));
 }
 
 /* tvOS Featured 5-Across Widescreen Tile Grid */
@@ -295,18 +295,24 @@ button, select, label.button, label.stage-btn {
   line-height: 1.25;
 }
 
-/* Frosted Glass Player Card */
-.play-section { margin-bottom: 34px; }
+/* Frosted Glass Player Card (NO backdrop-filter on .player-card so position:fixed fullscreen escapes cleanly!) */
+.play-section { margin-bottom: 28px; }
 .player-card {
   display: grid;
   grid-template-columns: 1.75fr 0.9fr;
-  background: var(--glass);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid var(--glass-border);
+  background: rgba(246, 250, 253, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.82);
   border-radius: 16px;
   overflow: hidden;
   box-shadow: var(--shadow-card);
+}
+body.emulator-fullscreen .player-card,
+body.emulator-fullscreen .player-stage-wrap {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform: none !important;
+  filter: none !important;
+  overflow: visible !important;
 }
 
 .player-stage-wrap {
