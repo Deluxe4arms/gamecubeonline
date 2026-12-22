@@ -471,15 +471,15 @@ function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   }
 }
 
-function launchBuiltInDemo({ forceReload = false } = {}) {
-  const demoUrl = 'games/blockamok/blockamok.dol';
-  const demoTitle = 'Blockamok Remix (3D Test)';
+function launchBuiltInDemo({ url = 'games/blockamok/blockamok.dol', title = 'Blockamok Remix (3D Test)', forceReload = false } = {}) {
+  const demoUrl = url;
+  const demoTitle = title;
   lastSelectedFile = null;
   pendingFile = null;
   lastDemoUrl = { url: demoUrl, title: demoTitle };
 
   if (fileStatus) {
-    fileStatus.textContent = 'RUNNING BUILT-IN 3D GAMECUBE HOMEBREW TEST';
+    fileStatus.textContent = `RUNNING ${demoTitle.toUpperCase()}`;
     fileStatus.classList.add('selected');
   }
   if (playerWarning) {
@@ -487,7 +487,7 @@ function launchBuiltInDemo({ forceReload = false } = {}) {
   }
 
   ensureEmulatorLoaded(forceReload);
-  setGameActiveUi(demoTitle, 'BUILT-IN 3D WEBGPU TEST');
+  setGameActiveUi(demoTitle, 'BUILT-IN GAMECUBE GAME');
   enterSiteFullscreen({ requestNative: true });
 
   if (emulatorReady && !forceReload) {
@@ -506,12 +506,26 @@ if (tryDemoBtn) {
   tryDemoBtn.addEventListener('click', () => launchBuiltInDemo());
 }
 
+document.querySelectorAll('[data-demo-url]').forEach((tile) => {
+  tile.addEventListener('click', () => {
+    const url = tile.getAttribute('data-demo-url');
+    const title = tile.getAttribute('data-demo-title') || 'Built-In GameCube Game';
+    if (url) launchBuiltInDemo({ url, title });
+  });
+});
+
+document.querySelectorAll('[data-pick-disc]').forEach((tile) => {
+  tile.addEventListener('click', () => {
+    fileInput?.click();
+  });
+});
+
 async function reloadEmulatorWithCurrentSettings() {
   await flushEmulatorSaves();
   if (lastSelectedFile) {
     mountFileInEmbeddedEmulator(lastSelectedFile, { forceReload: true });
   } else if (lastDemoUrl) {
-    launchBuiltInDemo({ forceReload: true });
+    launchBuiltInDemo({ url: lastDemoUrl.url, title: lastDemoUrl.title, forceReload: true });
   } else {
     preloadEmulatorInBackground(true);
   }
@@ -648,10 +662,10 @@ window.addEventListener('message', async (event) => {
     }
     if (playerWarning && !lastSelectedFile && !lastDemoUrl) {
       if (webgpuHardwareAvailable === false) {
-        playerWarning.textContent = 'WebGPU GPU adapter is off in this browser (falling back to slow software rendering). In Linux Chrome, enable chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan for full 60 FPS GameCube speed.';
+        playerWarning.textContent = 'No hardware WebGPU or WebGL2 adapter detected — software mode will still run automatically.';
       } else {
-        const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
-        playerWarning.textContent = `Ready (${modeLabel}) — select or drop a GameCube disc for instant fullscreen play.`;
+        const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (GPU Upscaled)';
+        playerWarning.textContent = `Ready (${modeLabel}) — tap any tile above or select a GameCube disc for instant fullscreen play.`;
       }
     }
   } else if (data.type === 'gamecube:fullscreen') {

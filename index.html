@@ -5,54 +5,93 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#090d18">
-  <meta name="description" content="GameCube Arcade — play your own GameCube disc images in fullscreen right in your browser.">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#cfdbe4">
+  <meta name="description" content="GameCube Arcade — play your own GameCube disc images in fullscreen right in your browser on desktop, iOS, iPadOS, and Android.">
   <title>GameCube Arcade</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="space-noise" aria-hidden="true"></div>
   <header class="site-header">
     <a class="brand" href="#home" aria-label="GameCube Arcade home">
-      <span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <span class="brand-copy"><strong>GAMECUBE</strong><small>ARCADE</small></span>
+      <span class="brand-badge" aria-hidden="true">GC</span>
+      <span class="brand-copy"><strong>GameCube</strong><small>Arcade</small></span>
     </a>
     <nav class="main-nav" aria-label="Main navigation">
-      <a href="#play">PLAY</a><a href="#guide">HOW TO PLAY</a><a href="#controls">CONTROLS</a>
+      <a href="#home" class="active">Featured</a>
+      <a href="#play">Player</a>
+      <a href="#guide">How to Play</a>
+      <a href="#controls">Controls</a>
+      <a href="#system">System</a>
     </nav>
-    <a class="header-cta" href="#play">ENTER THE ARCADE <span>↗</span></a>
+    <a class="header-cta" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer">My Arcade <span>↗</span></a>
     <button class="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
   </header>
 
-  <main id="home">
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-dot"></span> BROWSER GAMECUBE EMULATION · WEBGPU</div>
-        <h1>GAMECUBE<br><span>EMULATION</span><br><em>ARCADE.</em></h1>
-        <p class="hero-text">Fire up GameCube emulation right in your browser on GameCube Arcade. Bring your own game image, connect a controller, and jump into fullscreen action.</p>
-        <div class="hero-actions">
-          <a class="button button-gold" href="#play"><span class="button-icon">▶</span> PLAY YOUR GAME <b>↗</b></a>
-          <a class="button button-quiet" href="#guide">HOW IT WORKS <b>↓</b></a>
+  <main id="home" class="tvos-shell">
+    <!-- Apple tvOS Featured Tile Shelf (5-across glossy widescreen tiles) -->
+    <section class="tvos-shelf-section">
+      <div class="tvos-shelf-head">
+        <div>
+          <h1>GameCube Arcade</h1>
+          <p>Tap a tile to launch immediately in fullscreen — WebGPU &amp; WebGL2 hardware acceleration on desktop, iOS, iPad, and Android.</p>
         </div>
-        <div class="hero-footnote"><span>ⓘ</span> Your game file stays on your device. This website does not host or distribute game images.</div>
+        <span class="status-chip"><i></i> Private &amp; Local</span>
       </div>
-      <div class="hero-art" aria-label="Original space-themed arcade illustration">
-        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-        <div class="planet planet-back"></div><div class="planet planet-main"><span></span></div>
-        <div class="moon"></div><div class="ship ship-one"><i></i></div><div class="ship ship-two"><i></i></div>
-        <div class="hero-art-label"><small>DOLPHIN + WEBGPU</small><strong>GAMECUBE<br>EMULATION<br>ARCADE</strong><span>WEBGPU EDITION</span></div>
-        <div class="spark spark-a">✦</div><div class="spark spark-b">✧</div><div class="spark spark-c">✦</div>
+
+      <div class="tvos-grid" aria-label="Featured Games and Launchers">
+        <button type="button" class="tvos-tile-wrap" data-pick-disc>
+          <span class="tvos-tile tile-obsidian">
+            <span class="tile-art-badge">ISO · RVZ · GCM</span>
+            <span class="tile-art-main">＋ Load Disc</span>
+            <span class="tile-art-sub">Open from device</span>
+          </span>
+          <span class="tvos-caption">1. Load Your Game</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/blockamok/blockamok.dol" data-demo-title="Blockamok Remix (3D Test)">
+          <span class="tvos-tile tile-emerald">
+            <span class="tile-art-icon">🟩</span>
+            <span class="tile-art-main">Blockamok</span>
+            <span class="tile-art-sub">3D Arcade Flyer</span>
+          </span>
+          <span class="tvos-caption">2. Blockamok Remix</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/crafti/crafti.dol" data-demo-title="Crafti (3D Voxel)">
+          <span class="tvos-tile tile-azure">
+            <span class="tile-art-icon">🧊</span>
+            <span class="tile-art-main">Crafti 3D</span>
+            <span class="tile-art-sub">Voxel Sandbox</span>
+          </span>
+          <span class="tvos-caption">3. Crafti 3D</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/methane/methane.dol" data-demo-title="Super Methane Brothers">
+          <span class="tvos-tile tile-flame">
+            <span class="tile-art-icon">🔥</span>
+            <span class="tile-art-main">Methane Bros</span>
+            <span class="tile-art-sub">Classic Platformer</span>
+          </span>
+          <span class="tvos-caption">4. Super Methane Bros</span>
+        </button>
+
+        <a class="tvos-tile-wrap" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer">
+          <span class="tvos-tile tile-snow">
+            <span class="tile-art-pill">26 CONSOLES</span>
+            <span class="tile-art-main tile-dark-text">My Arcade</span>
+            <span class="tile-art-sub tile-dark-sub">PS1 · PSP · N64 · GBA</span>
+          </span>
+          <span class="tvos-caption">5. My Arcade Store</span>
+        </a>
       </div>
-      <div class="hero-bottom"><span>01 / ORIGINAL GAMECUBE RELEASE</span><span>YOUR GAME FILE · KEYBOARD · GAMEPAD</span><span>SCROLL TO EXPLORE ↓</span></div>
     </section>
 
-    <section class="play-section section-wrap" id="play">
-      <div class="section-kicker">YOUR NEXT MISSION</div>
-      <div class="section-title-row"><div><h2>READY TO <em>PLAY?</em></h2><p>Load your own GameCube disc image into the browser emulator.</p></div><span class="status-chip"><i></i> ARCADE LAUNCHER</span></div>
+    <!-- Frosted Glass Player Bay & Settings Sidebar -->
+    <section class="play-section" id="play">
       <div class="player-card" id="player-card">
         <div class="player-stage-wrap">
           <div class="stage-bar" id="stage-bar">
@@ -61,32 +100,33 @@
               <span class="stage-title" id="stage-title">EMULATOR STANDBY</span>
             </div>
             <div class="stage-bar-actions">
-              <button class="stage-btn stage-btn-gold" id="resume-fullscreen-bar-btn" type="button" hidden>⛶ RESUME FULLSCREEN</button>
+              <button class="stage-btn stage-btn-gold" id="resume-fullscreen-bar-btn" type="button" hidden>⛶ Resume Fullscreen</button>
               <select class="stage-select" id="save-slot-select" aria-label="Save state slot" title="Save state slot" hidden>
-                <option value="1">SLOT 1</option>
-                <option value="2">SLOT 2</option>
-                <option value="3">SLOT 3</option>
+                <option value="1">Slot 1</option>
+                <option value="2">Slot 2</option>
+                <option value="3">Slot 3</option>
               </select>
-              <button class="stage-btn" id="save-state-btn" type="button" hidden title="Save game state (F5)">💾 SAVE</button>
-              <button class="stage-btn" id="load-state-btn" type="button" hidden title="Load game state (F7)">📂 LOAD</button>
-              <label class="stage-btn" for="game-file">＋ LOAD DISC</label>
-              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload (keeps game saves)">↻ RESET</button>
+              <button class="stage-btn" id="save-state-btn" type="button" hidden title="Save game state (F5)">💾 Save</button>
+              <button class="stage-btn" id="load-state-btn" type="button" hidden title="Load game state (F7)">📂 Load</button>
+              <label class="stage-btn" for="game-file">＋ Load Disc</label>
+              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload (keeps game saves)">↻ Reset</button>
             </div>
           </div>
           <div class="player-screen" id="player-stage">
             <div class="player-placeholder" id="player-placeholder">
-              <div class="screen-stars"></div>
-              <div class="screen-top"><span>GAMECUBE // ARCADE</span><span class="screen-live"><i></i> PLAYER BAY</span></div>
+              <div class="screen-top"><span>GAMECUBE ARCADE</span><span class="screen-live"><i></i> READY</span></div>
               <div class="screen-center">
-                <div class="screen-emblem"><span>✦</span></div>
-                <div class="screen-heading">INSERT YOUR<br><em>ADVENTURE</em></div>
-                <p>Select or drop any GameCube disc image to launch fullscreen right here.</p>
-                <label class="button button-gold file-button" for="game-file"><span>＋</span> SELECT GAME FILE</label>
-                <button class="button button-quiet demo-button" id="try-demo-btn" type="button">▶ TRY BUILT-IN 3D TEST GAME</button>
+                <div class="screen-emblem"><span>▶</span></div>
+                <div class="screen-heading">Drop or Select a <em>GameCube Disc</em></div>
+                <p>Supports .iso, .rvz, .gcm, .ciso, and .dol files — stays 100% private on your device.</p>
+                <div class="placeholder-actions">
+                  <label class="button button-gold file-button" for="game-file"><span>＋</span> Select Game File</label>
+                  <button class="button button-quiet demo-button" id="try-demo-btn" type="button">▶ Try Built-In 3D Test Game</button>
+                </div>
                 <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.gcz,.ciso,.wia,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
                 <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
               </div>
-              <div class="screen-corner screen-corner-left">BROWSER ARCADE</div><div class="screen-corner screen-corner-right">INSTANT PLAY</div>
+              <div class="screen-corner screen-corner-left">WEBGPU + WEBGL2 HARDWARE</div><div class="screen-corner screen-corner-right">INSTANT FULLSCREEN</div>
             </div>
             <iframe
               id="emulator-frame"
@@ -99,75 +139,91 @@
           </div>
         </div>
         <aside class="player-info">
-          <div class="info-top"><span class="info-label">GAMECUBE ARCADE</span><span class="rating-tag">FULLSCREEN</span></div>
-          <div class="game-title" id="sidebar-game-title">GAMECUBE<br><strong>ARCADE</strong></div>
-          <p class="game-subtitle" id="sidebar-game-subtitle">GAMECUBE EMULATION ARCADE</p>
+          <div class="info-top"><span class="info-label">DOLPHIN ENGINE</span><span class="rating-tag">FULLSCREEN</span></div>
+          <div class="game-title" id="sidebar-game-title">GameCube <strong>Arcade</strong></div>
+          <p class="game-subtitle" id="sidebar-game-subtitle">Hardware GPU · Save States · Touch &amp; Gamepad</p>
           <div class="info-divider"></div>
-          <div class="spec-row"><span>PLATFORM</span><b>NINTENDO GAMECUBE</b></div>
-          <div class="spec-row"><span>FILE TYPES</span><b>ISO · GCM · RVZ · CISO</b></div>
-          <div class="spec-row"><span>INPUT</span><b>TOUCH / GAMEPAD / KEYBOARD</b></div>
+          <div class="spec-row"><span>Platform</span><b>Nintendo GameCube</b></div>
+          <div class="spec-row"><span>File Types</span><b>ISO · GCM · RVZ · CISO</b></div>
+          <div class="spec-row"><span>Input</span><b>Touch / Gamepad / Keyboard</b></div>
           <label class="mode-picker" for="video-mode">
-            <span>VIDEO MODE</span>
+            <span>Video Mode</span>
             <select id="video-mode">
-              <option value="webgpu_2x" selected>GameCube 2× HD (WebGPU Upscaled)</option>
-              <option value="webgpu_3x">GameCube 3× Full HD (1080p+ Upscaled)</option>
-              <option value="webgpu_4x">GameCube 4× Ultra HD (4K Upscaled)</option>
+              <option value="webgpu_2x" selected>GameCube 2× HD (GPU Upscaled)</option>
+              <option value="webgpu_3x">GameCube 3× Full HD (1080p+)</option>
+              <option value="webgpu_4x">GameCube 4× Ultra HD (4K)</option>
             </select>
           </label>
           <label class="mode-picker" for="cpu-mode">
-            <span>CPU ENGINE (COMPATIBILITY)</span>
+            <span>CPU Engine (Compatibility)</span>
             <select id="cpu-mode">
               <option value="6" selected>WebAssembly Block Compiler (Fastest)</option>
               <option value="6_single">WASM Compiler · Accurate FIFO (Fix Desync)</option>
-              <option value="5">WebAssembly Cached Interpreter (iPad Safe)</option>
+              <option value="5">WebAssembly Cached Interpreter (iOS Safe)</option>
               <option value="5_single">Cached Interpreter · Single Core (Max Compat)</option>
             </select>
           </label>
-          <div class="info-note">Powered by dynamic PowerPC-to-WebAssembly compilation + WebGPU WGSL shaders (WebKit &amp; iPadOS ready, no native JIT required), save states (F5/F7), and instant fullscreen.</div>
-          <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">PLAY FULLSCREEN <b>⛶</b></button>
-          <a class="button button-outline full-button secondary-button" href="player/">OPEN STANDALONE PLAYER <b>↗</b></a>
+          <div class="info-note">Hardware WebGPU with automatic WebGL2 GPU fallback, 3 save slots (F5/F7), on-screen touch controller, and Bluetooth gamepad support.</div>
+          <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">Play Fullscreen <b>⛶</b></button>
+          <a class="button button-outline full-button secondary-button" href="player/">Open Standalone Player <b>↗</b></a>
           <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>
         </aside>
       </div>
-      <div class="privacy-line"><span>🔒</span> PRIVATE BY DESIGN — your game files stay on your device. Nothing is uploaded to this website.</div>
+      <div class="privacy-line"><span>🔒</span> Private by design — your game files stay on your device and are never uploaded.</div>
     </section>
 
-    <section class="guide-section section-wrap" id="guide">
-      <div class="section-kicker">START YOUR QUEST</div>
-      <h2>THREE STEPS TO <em>HYPERSPACE.</em></h2>
+    <!-- How to Play -->
+    <section class="tvos-section" id="guide">
+      <div class="tvos-section-head">
+        <h2>How to Play</h2>
+        <p>Launch any GameCube image in three quick steps.</p>
+      </div>
       <div class="steps-grid">
-        <article class="step-card"><div class="step-top"><span>01</span><span class="step-symbol">◈</span></div><h3>OPEN THE PLAYER</h3><p>Launch the emulator player from the arcade. Use a desktop Chromium browser for the best chance of compatibility.</p></article>
-        <article class="step-card"><div class="step-top"><span>02</span><span class="step-symbol">▣</span></div><h3>LOAD YOUR DISC IMAGE</h3><p>Select your own legally obtained GameCube ISO or another format supported by the emulator.</p></article>
-        <article class="step-card"><div class="step-top"><span>03</span><span class="step-symbol">✦</span></div><h3>BEGIN THE ADVENTURE</h3><p>Configure your keyboard or gamepad, start the game, and switch to fullscreen when you're ready.</p></article>
+        <article class="step-card"><div class="step-top"><span>01</span><span class="step-symbol">◈</span></div><h3>Pick a Game</h3><p>Tap Load Your Game to open an .iso, .rvz, .gcm, or .dol from your device, or try a built-in tile above.</p></article>
+        <article class="step-card"><div class="step-top"><span>02</span><span class="step-symbol">▣</span></div><h3>Auto GPU Setup</h3><p>Uses WebGPU or automatic Hardware WebGL2 acceleration with iOS/Android low-RAM safeguards.</p></article>
+        <article class="step-card"><div class="step-top"><span>03</span><span class="step-symbol">✦</span></div><h3>Play Anywhere</h3><p>Play with on-screen touch controls, Bluetooth Xbox/PlayStation controllers, or keyboard + save states.</p></article>
       </div>
     </section>
 
-    <section class="controls-section section-wrap" id="controls">
-      <div class="controls-copy"><div class="section-kicker">PILOT CONFIGURATION</div><h2>CHOOSE YOUR<br><em>CONTROLS.</em></h2><p>The browser emulator supports keyboard input and standard gamepads. Exact mappings may be changed in the emulator settings.</p><div class="controller-detect" id="controller-status"><span class="controller-dot"></span> CONTROLLER CHECK: WAITING FOR INPUT</div></div>
+    <!-- Controls -->
+    <section class="tvos-section controls-section" id="controls">
+      <div class="controls-copy">
+        <h2>Controls</h2>
+        <p>Supports touch controls on iPhone, iPad &amp; Android, Bluetooth/USB controllers (Xbox, PlayStation, Switch), and desktop keyboards.</p>
+        <div class="controller-detect" id="controller-status"><span class="controller-dot"></span> CONTROLLER CHECK: WAITING FOR INPUT</div>
+      </div>
       <div class="controls-board">
-        <div class="control-item"><kbd>↑ ↓ ← →</kbd><span>CONTROL STICK</span></div>
-        <div class="control-item"><kbd>T F G H</kbd><span>D-PAD</span></div>
-        <div class="control-item"><kbd>ENTER</kbd><span>START</span></div>
+        <div class="control-item"><kbd>↑ ↓ ← →</kbd><span>Control Stick</span></div>
+        <div class="control-item"><kbd>T F G H</kbd><span>D-Pad</span></div>
+        <div class="control-item"><kbd>Enter</kbd><span>Start</span></div>
         <div class="control-item"><kbd>X Z S A</kbd><span>A / B / X / Y</span></div>
         <div class="control-item"><kbd>Q W D</kbd><span>L / R / Z</span></div>
-        <div class="control-item"><kbd>I J K L</kbd><span>C-STICK</span></div>
-        <div class="control-item"><kbd>F5 / F7</kbd><span>SAVE / LOAD</span></div>
-        <div class="control-item"><kbd>USB / BT</kbd><span>GAMEPAD</span></div>
+        <div class="control-item"><kbd>I J K L</kbd><span>C-Stick</span></div>
+        <div class="control-item"><kbd>F5 / F7</kbd><span>Save / Load</span></div>
+        <div class="control-item"><kbd>Touch / BT</kbd><span>Mobile &amp; Pad</span></div>
       </div>
     </section>
 
-    <section class="compat-section section-wrap">
-      <div><div class="section-kicker">BEFORE TAKEOFF</div><h2>CHECK YOUR <em>SYSTEM.</em></h2><p>Browser emulation is demanding. These checks help identify common setup requirements.</p></div>
+    <!-- System Check -->
+    <section class="tvos-section compat-section" id="system">
+      <div>
+        <h2>System Check</h2>
+        <p>Live hardware, isolation, and controller diagnostics for this device.</p>
+      </div>
       <div class="compat-list" id="compat-list">
         <div class="compat-row" data-check="secure"><span class="compat-icon">◉</span><span><b>Secure browser context</b><small>HTTPS or localhost required for key browser features</small></span><strong>CHECKING</strong></div>
         <div class="compat-row" data-check="isolation"><span class="compat-icon">◉</span><span><b>Cross-origin isolation</b><small>SharedArrayBuffer requires COOP and COEP response headers</small></span><strong>CHECKING</strong></div>
-        <div class="compat-row" data-check="webgpu"><span class="compat-icon">◉</span><span><b>WebGPU availability</b><small>Hardware support depends on browser and graphics driver</small></span><strong>CHECKING</strong></div>
+        <div class="compat-row" data-check="webgpu"><span class="compat-icon">◉</span><span><b>Hardware GPU (WebGPU / WebGL2)</b><small>Automatically selects WebGPU or hardware WebGL2</small></span><strong>CHECKING</strong></div>
         <div class="compat-row" data-check="gamepad"><span class="compat-icon">◉</span><span><b>Gamepad API</b><small>Connect a controller and press a button to detect it</small></span><strong>CHECKING</strong></div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer"><a class="brand" href="#home"><span class="brand-brick" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="brand-copy"><strong>GAMECUBE</strong><small>ARCADE</small></span></a><div class="footer-copy"><p>GameCube Arcade — unofficial browser GameCube player, not affiliated with or endorsed by Nintendo or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div><a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">EMULATOR PROJECT ↗</a></footer>
+  <footer class="site-footer">
+    <a class="brand" href="#home"><span class="brand-badge" aria-hidden="true">GC</span><span class="brand-copy"><strong>GameCube</strong><small>Arcade</small></span></a>
+    <div class="footer-copy"><p>GameCube Arcade — unofficial browser GameCube player, not affiliated with or endorsed by Nintendo or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div>
+    <a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">Emulator Project ↗</a>
+  </footer>
   <script src="app.js"></script>
 </body>
 </html>
