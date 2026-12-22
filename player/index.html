@@ -267,7 +267,21 @@
     }
   }
   @media (max-width:600px) {
-    #fullscreen-actions {
+    #boot-loader {
+    position:fixed; inset:0; z-index:7; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:12px; padding:24px;
+    background:rgba(6, 9, 16, 0.86); color:#f0f4fc; text-align:center;
+    pointer-events:none; transition:opacity .28s ease;
+  }
+  #boot-loader[hidden] { display:none; }
+  #boot-loader .boot-spin {
+    width:38px; height:38px; border-radius:50%;
+    border:3px solid rgba(255,255,255,0.18); border-top-color:#38bdf8;
+    animation:spin .8s linear infinite;
+  }
+  #boot-loader .boot-title { font-size:16px; font-weight:700; letter-spacing:-.01em; }
+  #boot-loader .boot-sub { font-size:12.5px; color:#9aa8bc; max-width:340px; }
+  #fullscreen-actions {
       left:calc(env(safe-area-inset-left) + 8px);
       right:calc(env(safe-area-inset-right) + 8px);
       justify-content:flex-end;
@@ -285,6 +299,20 @@
     #touchpad .btns .x { width:42px; height:58px; }
     #touchpad .btns .y { width:58px; height:42px; left:40px; }
   }
+  #boot-loader {
+    position:fixed; inset:0; z-index:7; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:12px; padding:24px;
+    background:rgba(6, 9, 16, 0.86); color:#f0f4fc; text-align:center;
+    pointer-events:none; transition:opacity .28s ease;
+  }
+  #boot-loader[hidden] { display:none; }
+  #boot-loader .boot-spin {
+    width:38px; height:38px; border-radius:50%;
+    border:3px solid rgba(255,255,255,0.18); border-top-color:#38bdf8;
+    animation:spin .8s linear infinite;
+  }
+  #boot-loader .boot-title { font-size:16px; font-weight:700; letter-spacing:-.01em; }
+  #boot-loader .boot-sub { font-size:12.5px; color:#9aa8bc; max-width:340px; }
   #fullscreen-actions {
     position:fixed; z-index:8; top:calc(env(safe-area-inset-top) + 8px);
     right:calc(env(safe-area-inset-right) + 8px); display:flex; gap:6px; align-items:center;
@@ -464,6 +492,11 @@
     </details>
   </div>
 </dialog>
+<div id="boot-loader" hidden aria-live="polite">
+  <div class="boot-spin" aria-hidden="true"></div>
+  <div class="boot-title" id="boot-loader-title">Starting GameCube Engine…</div>
+  <div class="boot-sub" id="boot-loader-sub">Loading Dolphin WebAssembly &amp; compiling GPU shaders…</div>
+</div>
 <div id="fullscreen-actions" hidden>
   <button id="fullscreen-touch" type="button" aria-pressed="true" hidden>Touch controls</button>
   <button id="game-only-exit" type="button" aria-label="Exit fullscreen">Exit</button>
