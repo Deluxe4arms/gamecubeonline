@@ -31,3 +31,6 @@ body.emulator-fullscreen{overflow:hidden;overscroll-behavior:none;touch-action:n
 .player-stage-wrap .player-screen{flex:1 1 auto;min-height:460px}
 @media(max-width:900px){.player-card{grid-template-columns:1fr}.player-stage-wrap{border-right:0;border-bottom:1px solid var(--line)}}
 .demo-button{margin-top:10px;background:rgba(15,24,41,.75);color:#dce2ec;border-color:rgba(255,255,255,.22)}
+button,select,label.button,label.stage-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.site-header{padding-top:env(safe-area-inset-top);padding-left:max(clamp(16px,6vw,96px),env(safe-area-inset-left));padding-right:max(clamp(16px,6vw,96px),env(safe-area-inset-right))}
+@media(max-width:680px){.stage-bar{padding:10px 12px;gap:8px}.stage-title{max-width:100%;font-size:9.5px}.stage-bar-actions{width:100%;gap:6px}.stage-btn,.stage-select{min-height:40px;font-size:10px;padding:0 11px}.mode-picker select{min-height:44px;font-size:14px}.player-stage-wrap .player-screen{min-height:360px}.screen-center{padding:44px 12px 34px}}

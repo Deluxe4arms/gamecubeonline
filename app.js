@@ -54,10 +54,15 @@ const cpuModeSelect = document.querySelector('#cpu-mode');
 
 const IS_IPAD_OR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const IS_MOBILE_TOUCH = IS_IPAD_OR_IOS || IS_ANDROID ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches && navigator.maxTouchPoints > 0);
+const IS_LOW_RAM_MOBILE = IS_IPAD_OR_IOS ||
+  (IS_ANDROID && ((navigator.deviceMemory && navigator.deviceMemory <= 4) || Math.min(screen.width, screen.height) <= 430));
 
-// On iPadOS / iOS Safari, custom extensions in accept="..." grey out .iso/.rvz/.gcm
-// files in the Files app picker. Removing accept lets iPad users pick any disc image.
-if (IS_IPAD_OR_IOS && fileInput) {
+// On iOS/iPadOS Safari and Android file pickers, custom extensions in accept="..."
+// often grey out .iso/.rvz/.gcm/.dol disc images. Removing accept lets mobile users pick any file.
+if ((IS_IPAD_OR_IOS || IS_ANDROID) && fileInput) {
   fileInput.removeAttribute('accept');
 }
 
@@ -69,15 +74,22 @@ const VIDEO_MODE_PARAMS = {
 };
 
 if (videoModeSelect) {
-  if (IS_IPAD_OR_IOS) {
-    // On iPadOS / iOS, inject and default to Low-RAM 1x Native (cuts Metal RAM by 75%)
-    // and Single-Core Cached Interpreter (avoids WebKit dynamic WASM module RAM spikes).
-    const ipadOpt = document.createElement('option');
-    ipadOpt.value = 'webgpu_1x';
-    ipadOpt.textContent = 'GameCube 1× (iPad Low-RAM Mode)';
-    videoModeSelect.insertBefore(ipadOpt, videoModeSelect.firstChild);
-    videoModeSelect.value = 'webgpu_1x';
-    if (cpuModeSelect) cpuModeSelect.value = '5_single';
+  if (IS_IPAD_OR_IOS || IS_ANDROID || IS_MOBILE_TOUCH) {
+    // Expose Mobile/Low-RAM 1x Native option on iPhone, iPad, and Android (cuts GPU RAM by 75%).
+    const mobileOpt = document.createElement('option');
+    mobileOpt.value = 'webgpu_1x';
+    mobileOpt.textContent = IS_IPAD_OR_IOS
+      ? 'GameCube 1× (iOS / iPad Low-RAM Mode)'
+      : 'GameCube 1× (Mobile Safe / Low-RAM)';
+    videoModeSelect.insertBefore(mobileOpt, videoModeSelect.firstChild);
+    if (IS_IPAD_OR_IOS) {
+      videoModeSelect.value = 'webgpu_1x';
+      if (cpuModeSelect) cpuModeSelect.value = '5_single';
+    } else if (IS_LOW_RAM_MOBILE) {
+      videoModeSelect.value = 'webgpu_1x';
+    } else {
+      videoModeSelect.value = 'webgpu_2x';
+    }
   } else {
     videoModeSelect.value = 'webgpu_2x';
   }
@@ -311,7 +323,7 @@ async function exitSiteFullscreen() {
 }
 
 function getEmulatorSrc() {
-  const defaultMode = IS_IPAD_OR_IOS ? 'webgpu_1x' : 'webgpu_2x';
+  const defaultMode = IS_LOW_RAM_MOBILE ? 'webgpu_1x' : 'webgpu_2x';
   const mode = videoModeSelect?.value || defaultMode;
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
   const cpuSel = cpuModeSelect?.value || (IS_IPAD_OR_IOS ? '5_single' : '6');
@@ -326,12 +338,14 @@ function getEmulatorSrc() {
   });
   // Compute jitoff bitmask across ALL video modes:
   // - Bit 128 is ALWAYS on (accurate 32-byte FIFO hand-over instead of 256-byte batching)
-  //   to prevent GFX FIFO Unknown Opcode desyncs across 2x/3x/4x and iPadOS/desktop.
-  // - iPadOS/iOS WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 320 MiB heap floor.
+  //   to prevent GFX FIFO Unknown Opcode desyncs across 2x/3x/4x and mobile/desktop.
+  // - iPhone/iPad WebKit also sets bit 2 (disable WASM tail-call chaining) + fixed 320 MiB heap floor.
   const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
   if (IS_IPAD_OR_IOS) {
     q.set('mem', '320');
+  } else if (IS_LOW_RAM_MOBILE) {
+    q.set('mem', '384');
   }
   return `player/?${q.toString()}`;
 }
