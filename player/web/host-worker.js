@@ -172,6 +172,11 @@ function writeSpeedConfigIni(FS) {
       overclockLines.trimEnd(),
       'SyncOnSkipIdle = True',
       'FastDiscSpeed = True',
+      'DSPHLE = True',
+      'SyncGPU = False',
+      'FPRF = False',
+      'AccurateNaNs = False',
+      'MMU = False',
       'CPUThread = True',
       '',
     ].join('\n');
@@ -186,8 +191,12 @@ function writeSpeedConfigIni(FS) {
       'SkipDuplicateXFBs = True',
       'FastDepthCalc = True',
       'BBoxEnable = False',
+      '[Enhancements]',
+      'DisableCopyFilter = True',
+      'ArbitraryMipmapDetection = False',
       '[Settings]',
       'FastDepthCalc = True',
+      'SafeTextureCacheColorSamples = 128',
       '',
     ].join('\n');
     FS.writeFile('/user/Config/Dolphin.ini', dolphinIni);
