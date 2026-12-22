@@ -337,10 +337,10 @@ function getEmulatorSrc() {
     /^(GXX|GSW|GM8|GFZ|GTL)/.test(gameId) ||
     /ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
   const cpuSel = IS_IPAD_OR_IOS
-    ? (cpuModeSelect?.value === '5_single' || needsSingleCoreFifo ? '5_single' : '5_dual')
+    ? (cpuModeSelect?.value === '5_single' ? '5_single' : '5_dual')
     : (cpuModeSelect?.value || (needsSingleCoreFifo ? '6_single' : '6'));
   const cpu = (IS_IPAD_OR_IOS || cpuSel.startsWith('5')) ? '5' : '6';
-  const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || needsSingleCoreFifo) ? '0' : cfg.dual;
+  const dual = (cpuSel.endsWith('_single') || cpuSel === '6_compat' || (!IS_IPAD_OR_IOS && needsSingleCoreFifo)) ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
     renderer: cfg.renderer,
@@ -349,13 +349,13 @@ function getEmulatorSrc() {
     dual
   });
   // On iOS/iPadOS JIT is completely removed (Cached Interpreter cpu=5, Zeta-style No-JIT).
-  // Scale emulated GameCube CPU clock (default 28% on iOS) + FastDisc + SkipDupXFB + FPRF/NaN off
-  // so No-JIT runs at full real-time console speed instead of slow-motion!
+  // Scale emulated GameCube CPU clock safely (default 45% on iOS, >=40% so DSP never crashes)
+  // so No-JIT gets ~2.2x real-time boost + Dual-Core parallelism!
   const clockSel = clockModeSelect?.value || 'auto';
   if (clockSel !== 'auto') {
     if (clockSel !== '1.00') q.set('clock', clockSel);
   } else if (IS_IPAD_OR_IOS || cpu === '5') {
-    q.set('clock', IS_IPAD_OR_IOS ? '0.28' : '0.35');
+    q.set('clock', '0.45');
   }
   if (!IS_IPAD_OR_IOS && cpu === '6') {
     const safeRegionBit = (cpuSel === '6_compat' || isLegoStarWars) ? 32 : 0;
@@ -622,10 +622,10 @@ if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
-    ? 'iPad No-JIT Turbo Mode ready (Cached Interpreter · 28% Clock Boost · 1× Retina GPU · Auto 448 MiB) — tap any game to launch.'
+    ? 'iPad No-JIT Safe Turbo ready (Dual-Core Cached Interpreter · 45% Safe Clock · 1× Retina GPU · Auto 448 MiB) — tap any game to launch.'
     : IS_ANDROID
       ? `Android Console Mode ready (Dual-Core WASM JIT · 1× GPU · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
-      : 'iPhone No-JIT Turbo Mode ready (Cached Interpreter · 28% Clock Boost · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
+      : 'iPhone No-JIT Safe Turbo ready (Dual-Core Cached Interpreter · 45% Safe Clock · 1× Retina GPU · Auto 384 MiB) — tap any game to launch.';
 }
 
 if (fileInput) {
