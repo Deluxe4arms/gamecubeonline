@@ -87,15 +87,17 @@ if (videoModeSelect) {
     videoModeSelect.insertBefore(mobileOpt, videoModeSelect.firstChild);
     if (IS_IPAD_OR_IOS) {
       videoModeSelect.value = 'webgpu_1x';
-      // Use fast WebAssembly Block Compiler (cpu=6, dual=1) with jitoff bit 2 (tail-call safe on Safari!)
-      // instead of slow Cached Interpreter (cpu=5) for 3x-5x faster, smoother gameplay on iPad/iPhone!
-      if (cpuModeSelect) cpuModeSelect.value = '6';
+      // Fast WebAssembly Block Compiler (cpu=6) + Single Core Accurate FIFO (dual=0, jitoff=128|2):
+      // 3x-5x faster than Cached Interpreter AND prevents Dual-Core hangs on splash screens (e.g. LEGO Star Wars)!
+      if (cpuModeSelect) cpuModeSelect.value = '6_single';
     } else if (IS_LOW_RAM_MOBILE) {
       videoModeSelect.value = 'webgpu_1x';
-      if (cpuModeSelect) cpuModeSelect.value = '6';
+      if (cpuModeSelect) cpuModeSelect.value = '6_single';
+    } else if (IS_ANDROID) {
+      videoModeSelect.value = 'webgpu_2x';
+      if (cpuModeSelect) cpuModeSelect.value = '6_single';
     } else {
       videoModeSelect.value = 'webgpu_2x';
-      if (cpuModeSelect) cpuModeSelect.value = '6';
     }
   } else {
     videoModeSelect.value = 'webgpu_2x';
@@ -333,9 +335,11 @@ function getEmulatorSrc() {
   const defaultMode = IS_LOW_RAM_MOBILE ? 'webgpu_1x' : 'webgpu_2x';
   const mode = videoModeSelect?.value || defaultMode;
   const cfg = VIDEO_MODE_PARAMS[mode] || VIDEO_MODE_PARAMS[defaultMode];
-  const cpuSel = cpuModeSelect?.value || '6';
+  const fileName = (lastSelectedFile?.name || '').toLowerCase();
+  const needsSingleCoreFifo = /lego|star[\s._-]*wars|ssx|rogue|metroid|f-zero|true[\s._-]*crime/i.test(fileName);
+  const cpuSel = cpuModeSelect?.value || ((IS_IPAD_OR_IOS || IS_ANDROID || needsSingleCoreFifo) ? '6_single' : '6');
   const cpu = cpuSel.startsWith('5') ? '5' : '6';
-  const dual = cpuSel.endsWith('_single') ? '0' : cfg.dual;
+  const dual = (cpuSel.endsWith('_single') || needsSingleCoreFifo) ? '0' : cfg.dual;
   const q = new URLSearchParams({
     embed: '1',
     renderer: cfg.renderer,
@@ -344,10 +348,10 @@ function getEmulatorSrc() {
     dual
   });
   // Compute jitoff bitmask:
-  // - iPhone/iPad WebKit needs bit 2 (disable WASM tail-call chaining) so cpu=6 runs fast without crashing Safari.
-  // - Only enable bit 128 (accurate 32-byte FIFO) in explicit Accurate FIFO mode (6_single) so normal play
-  //   keeps fast 256-byte gather-pipe batching for smooth 60 FPS!
-  const jitoff = (IS_IPAD_OR_IOS ? 2 : 0) | (cpuSel === '6_single' ? 128 : 0);
+  // - Bit 128 (accurate 32-byte FIFO hand-over) is ALWAYS enabled to prevent splash-screen/GFX FIFO hangs
+  //   (e.g. LEGO Star Wars TT Games/LucasArts/Eidos splash, SSX 3, EA/TT titles).
+  // - iPhone/iPad WebKit also needs bit 2 (disable WASM tail-call chaining) so cpu=6 runs fast without crashing Safari.
+  const jitoff = 128 | (IS_IPAD_OR_IOS ? 2 : 0);
   q.set('jitoff', String(jitoff));
   const memSel = memModeSelect?.value || 'auto';
   const isCommercialDisc = Boolean(lastSelectedFile && lastSelectedFile.size > 50 * 1024 * 1024);
@@ -579,10 +583,10 @@ if (!IS_IPAD_OR_IOS && !IS_ANDROID) {
   preloadEmulatorInBackground(false);
 } else if (playerWarning && !/stopped unexpectedly/i.test(playerWarning.textContent || '')) {
   playerWarning.textContent = IS_IPAD
-    ? 'iPad Fast Mode ready (WASM Block Compiler · Dual Core · 1× GPU · Auto 448 MiB for discs) — tap any game to launch.'
+    ? 'iPad Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · 1× GPU · Auto 448 MiB for discs) — tap any game to launch.'
     : IS_ANDROID
-      ? `Android Fast Mode ready (WASM Block Compiler · Dual Core · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
-      : 'iPhone Fast Mode ready (WASM Block Compiler · Dual Core · 1× GPU) — tap any game to launch.';
+      ? `Android Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · Auto ${IS_LOW_RAM_MOBILE ? '448' : '448–640'} MiB heap) — tap any game to launch.`
+      : 'iPhone Fast Compat Mode ready (WASM Block Compiler · Accurate FIFO · 1× GPU) — tap any game to launch.';
 }
 
 if (fileInput) {
