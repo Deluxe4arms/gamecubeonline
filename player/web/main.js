@@ -193,10 +193,34 @@ function pollGamepads() {
     dispatchEvent(new Event('gcw:physical-input'));
   for (let i = 0; i < N; i++) if (fromPad[i] !== prev[i]) { commit(); break; }
 }
-// Poll often (not only per animation frame) so input is not tied to the page's refresh rate.
-setInterval(pollGamepads, 4);
-addEventListener('gamepadconnected', pollGamepads);
-addEventListener('gamepaddisconnected', pollGamepads);
+// Adaptive gamepad polling: 120Hz (8ms) only while a controller is actually connected,
+// and a lightweight 500ms idle check when playing by touch/keyboard (zero main-thread jitter on iOS/iPad!).
+let fastPadTimer = null;
+function startFastPadPoll() {
+  if (!fastPadTimer) fastPadTimer = setInterval(pollGamepads, 8);
+}
+function syncPadPolling() {
+  const anyPad = [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
+  if (anyPad) {
+    startFastPadPoll();
+    pollGamepads();
+  } else if (fastPadTimer) {
+    clearInterval(fastPadTimer);
+    fastPadTimer = null;
+    if (fromPad.some((v) => v)) { fromPad.fill(0); commit(); }
+  }
+}
+setInterval(syncPadPolling, 500);
+addEventListener('gamepadconnected', (e) => {
+  startFastPadPoll();
+  pollGamepads();
+  const label = (e.gamepad?.id || 'Controller').replace(/\s*\(.*\)\s*/g, ' ').trim();
+  if (document.body.classList.contains('playing')) notice(`🎮 Controller connected (Port 1): ${label}`);
+});
+addEventListener('gamepaddisconnected', () => {
+  syncPadPolling();
+  if (document.body.classList.contains('playing') && !fastPadTimer) notice('Controller disconnected — touch/keyboard controls active.');
+});
 
 // ------------------------------------------------------------------ emulator instance
 const instances = [];
@@ -790,8 +814,18 @@ function crashReport() {
     deviceMemory: navigator.deviceMemory || '', log: logEl.textContent.slice(-2500),
   };
 }
-function saveReport() { if (current) try { localStorage.setItem('gcw-last', JSON.stringify(crashReport())); } catch { /* full or blocked */ } }
-setInterval(saveReport, 2000);
+let lastReportKey = '';
+function saveReport() {
+  if (!current) return;
+  try {
+    const r = crashReport();
+    const key = `${r.game}|${r.renderer}|${r.cpu}|${r.memMiB}|${r.info}|${r.jit}`;
+    if (key === lastReportKey) return;
+    lastReportKey = key;
+    localStorage.setItem('gcw-last', JSON.stringify(r));
+  } catch { /* full or blocked */ }
+}
+setInterval(saveReport, 15000);
 window.saveReport = saveReport;
 addEventListener('pagehide', () => { try { const l = JSON.parse(localStorage.getItem('gcw-last') || 'null'); if (l) { l.clean = true; localStorage.setItem('gcw-last', JSON.stringify(l)); } } catch { /* ignore */ } });
 

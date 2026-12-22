@@ -192,7 +192,10 @@ void main() {
   else { vcol[0] = vs.missing_color_value; vcol[1] = vs.missing_color_value; }
 
   vec4 colors[2];
-  for (uint chan = 0u; chan < 2u; chan++) {
+  colors[0] = vec4(0.0);
+  colors[1] = vec4(0.0);
+  uint numChans = min(vs.xfmem_numColorChans, 2u);
+  for (uint chan = 0u; chan < numChans; chan++) {
     uint colorreg = vs.xfmem_pack1[chan].z;
     uint alphareg = vs.xfmem_pack1[chan].w;
     ivec4 mat = vs.materials[chan + 2u];

@@ -111,12 +111,30 @@ if (isEmbedded) {
 
   let parentFullscreen = false;
 
+  let hudFadeTimer = null;
+  const wakeFullscreenHud = () => {
+    if (!fsActions) return;
+    fsActions.classList.remove('hud-dim');
+    clearTimeout(hudFadeTimer);
+    if (parentFullscreen) {
+      hudFadeTimer = setTimeout(() => {
+        if (parentFullscreen && !fsActions.matches(':focus-within')) fsActions.classList.add('hud-dim');
+      }, 3500);
+    }
+  };
+  if (fsActions) {
+    fsActions.addEventListener('pointerdown', wakeFullscreenHud, { passive: true });
+    addEventListener('mousemove', () => { if (parentFullscreen) wakeFullscreenHud(); }, { passive: true });
+  }
+
   const setImmersiveUi = (active) => {
     parentFullscreen = Boolean(active);
     const hasTouch = navigator.maxTouchPoints > 0 || (typeof matchMedia === 'function' && matchMedia('(any-pointer:coarse)').matches);
     document.body.classList.toggle('immersive', parentFullscreen);
     if (hasTouch) document.body.classList.add('has-touch');
     if (fsActions) fsActions.hidden = !parentFullscreen;
+    if (parentFullscreen) wakeFullscreenHud();
+    else { clearTimeout(hudFadeTimer); fsActions?.classList.remove('hud-dim'); }
     const fsTouchBtn = document.getElementById('fullscreen-touch');
     if (fsTouchBtn && hasTouch) fsTouchBtn.hidden = false;
     if (fsbtn) fsbtn.setAttribute('aria-pressed', String(parentFullscreen));
@@ -246,14 +264,27 @@ if (isEmbedded) {
   const bootLoader = document.getElementById('boot-loader');
   const bootLoaderTitle = document.getElementById('boot-loader-title');
   const bootLoaderSub = document.getElementById('boot-loader-sub');
-  const showBootLoader = (title, sub) => {
-    if (!bootLoader) return;
-    if (bootLoaderTitle) bootLoaderTitle.textContent = title || 'Starting GameCube Engine…';
-    if (bootLoaderSub) bootLoaderSub.textContent = sub || 'Loading Dolphin WebAssembly & compiling GPU shaders…';
-    bootLoader.hidden = false;
-  };
+  let bootPollTimer = null;
   const hideBootLoader = () => {
     if (bootLoader) bootLoader.hidden = true;
+    if (bootPollTimer) { clearInterval(bootPollTimer); bootPollTimer = null; }
+  };
+  const showBootLoader = (title, sub) => {
+    if (!bootLoader) return;
+    if (bootLoaderTitle) bootLoaderTitle.textContent = title || 'Starting GameCube Console…';
+    if (bootLoaderSub) bootLoaderSub.textContent = sub || 'Loading Dolphin WebAssembly & warming GPU shaders…';
+    bootLoader.hidden = false;
+    if (!bootPollTimer) {
+      bootPollTimer = setInterval(() => {
+        if (!bootLoader || bootLoader.hidden) { hideBootLoader(); return; }
+        const anyFrames = window.gcw?.instances?.some((i) => i.shown?.() > 0);
+        if (anyFrames) hideBootLoader();
+        else {
+          const infoText = (document.getElementById('info')?.textContent || '').trim();
+          if (infoText && bootLoaderSub) bootLoaderSub.textContent = infoText;
+        }
+      }, 150);
+    }
   };
 
   window.addEventListener('message', async (event) => {
@@ -329,18 +360,7 @@ if (isEmbedded) {
   };
   announceReady();
 
-  // Hide boot loader the instant the first frame renders, and periodically relay status to parent.
-  setInterval(() => {
-    if (bootLoader && !bootLoader.hidden) {
-      const anyFrames = window.gcw?.instances?.some((i) => i.shown?.() > 0);
-      if (anyFrames) hideBootLoader();
-      else {
-        const infoText = (document.getElementById('info')?.textContent || '').trim();
-        if (infoText && bootLoaderSub) bootLoaderSub.textContent = infoText;
-      }
-    }
-  }, 150);
-
+  // Periodically relay status to parent (boot loader timer stops automatically once first frame renders).
   let lastStatusKey = '';
   setInterval(() => {
     const renderer = document.getElementById('renderer')?.value || '';

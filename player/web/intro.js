@@ -478,6 +478,7 @@ if (!isEmbedMode) fillShelf();
     <div class="tl"><button data-b="L">L</button><button data-b="Z" class="z">Z</button></div>
     <div class="tr"><button data-b="R">R</button></div>
     <div class="stick" data-stick="M"><div class="knob"></div></div>
+    <div class="dpad" aria-label="D-Pad"><button data-b="DU" class="du" aria-label="D-pad up">▲</button><button data-b="DD" class="dd" aria-label="D-pad down">▼</button><button data-b="DL" class="dl" aria-label="D-pad left">◀</button><button data-b="DR" class="dr" aria-label="D-pad right">▶</button></div>
     <div class="btns"><button data-b="Y" class="y">Y</button><button data-b="X" class="x">X</button><button data-b="A" class="a">A</button><button data-b="B" class="b">B</button></div>
     <button data-b="Start" class="start">Start</button>
     <div class="stick small" data-stick="C"><div class="knob"></div></div>`;
@@ -504,8 +505,12 @@ if (!isEmbedMode) fillShelf();
     st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
     st.addEventListener('lostpointercapture', end);
   }
-  // a game controller takes over: hide the touch one
+  // a game controller takes over: hide the touch one; bring it back if disconnected
   addEventListener('gamepadconnected', () => document.body.classList.add('haspad'));
+  addEventListener('gamepaddisconnected', () => {
+    const anyPad = [...(navigator.getGamepads?.() || [])].some((g) => g && g.connected);
+    if (!anyPad) document.body.classList.remove('haspad');
+  });
 }
 
 // No zooming while playing on a phone: Safari ignores user-scalable=no, so stop its pinch and

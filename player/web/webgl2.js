@@ -162,14 +162,11 @@ export class WebGL2Renderer {
     this.onEfb = false;
     this.lastSc0 = -1; this.lastSc1 = -1; this.lastSc2 = -1; this.lastSc3 = -1;
     this.lastCullKey = -1; this.lastDs = -1; this.lastBs = -1;
-    this.lastVao = null;
+    this.lastVao = this.gxVao; this.boundVbo = this.vbo; this.gxVaoIbo = this.ibo;
+    this.lastTexMask = -1; this._spinCount = 0;
     this.contextLost = false;
     this._onContextLost = (e) => { e.preventDefault(); this.contextLost = true; this.stats.errors++; this.log('WebGL2 context lost (GPU reset)'); };
     this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
-    this._wakeCh = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
-    if (this._wakeCh) {
-      this._wakeCh.port1.onmessage = () => { if (this.running) { this.drain(16); this.armWait(); } };
-    }
 
     // 1x1 white fallback texture + linear/nearest samplers
     this.dummyTex = gl.createTexture();
@@ -306,26 +303,42 @@ export class WebGL2Renderer {
     if (!this.running || !Atomics.waitAsync) return;
     const wIdx = (this.shared + S.CMD_W) >> 2;
     const rIdx = (this.shared + S.CMD_R) >> 2;
-    const curW = Atomics.load(this.i32, wIdx);
-    const go = () => {
+    const onWake = () => {
       if (!this.running) return;
-      this.drain(12);
-      setTimeout(() => this.armWait(), 0);
+      const more = this.drain(14);
+      if (more) {
+        this._spinCount = 0;
+        setTimeout(() => this.armWait(), 0);
+      } else {
+        this.armWait();
+      }
     };
+    const curW = Atomics.load(this.i32, wIdx);
     if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) {
-      setTimeout(go, 0);
+      this._spinCount = 0;
+      setTimeout(onWake, 0);
       return;
     }
     const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
-    if (res.async) res.value.then(go); else setTimeout(go, 0);
+    if (res.async) {
+      this._spinCount = 0;
+      res.value.then(onWake);
+    } else if (this._spinCount < 3) {
+      this._spinCount++;
+      onWake();
+    } else {
+      this._spinCount = 0;
+      setTimeout(onWake, 0);
+    }
   }
   frame() { this.drain(14); }
   drain(budgetMs) {
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
-    if (!base) return;
+    if (!base) return false;
     const t0 = performance.now();
     let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+    let more = false;
     for (;;) {
       const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
       if (r === w) break;
@@ -335,9 +348,20 @@ export class WebGL2Renderer {
       try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('WebGL2 error in op ' + op + ': ' + (e.stack || e)); }
       r += len;
       Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if ((++n & 31) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
+      if (op === OP.PRESENT) {
+        more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+        break;
+      }
+      if ((++n & 31) === 0) {
+        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+        if (performance.now() - t0 > budgetMs) {
+          more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+          break;
+        }
+      }
     }
     Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+    return more;
   }
 
   ensureEfb() {
@@ -455,8 +479,21 @@ export class WebGL2Renderer {
         if (this.efbColor) { gl.deleteTexture(this.efbColor); this.efbColor = null; }
         if (this.efbDepth) { gl.deleteTexture(this.efbDepth); this.efbDepth = null; }
         this.ensureEfb();
-        // Pre-compile primary GX shader during OP.INIT so the first gameplay frame doesn't stall
-        try { this.gxProgram(false); } catch (_) {}
+        // Pre-compile primary GX, Clear, and Blit shaders during OP.INIT so the first frame doesn't stall
+        try {
+          this.gxProgram(false);
+          if (!this.clearProg) {
+            const prog = this.link(CLEAR_VS_GL2, CLEAR_FS_GL2, 'Clear');
+            this.clearProg = { prog, uColor: gl.getUniformLocation(prog, 'u_color'), uDepth: gl.getUniformLocation(prog, 'u_depth') };
+          }
+          if (!this.blitProg) {
+            const prog = this.link(BLIT_VS_GL2, BLIT_FS_GL2, 'Blit');
+            gl.useProgram(prog);
+            this.boundProg = prog;
+            gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+            this.blitProg = { prog, uRect: gl.getUniformLocation(prog, 'u_rect'), uFlipY: gl.getUniformLocation(prog, 'u_flipY') };
+          }
+        } catch (_) {}
         this.log(`WebGL2 hardware renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
       }
@@ -573,29 +610,32 @@ export class WebGL2Renderer {
       this.boundProg = gp.prog;
     }
 
-    // Bind textures & samplers on units 0..7 (only when changed)
+    // Bind textures & samplers on units 0..7 (only when changed; fast-skip untextured draws)
     const texMask = u32[p + 8];
-    let levelsChanged = progChanged;
-    for (let i = 0; i < 8; i++) {
-      const t = ((texMask >> i) & 1) ? this.tex(u32[texIds + i]) : null;
-      const texObj = t ? t.gl : this.dummyTex;
-      const samObj = t ? this.sampler(u32[tm0 + i], u32[tm1 + i]) : this.nearestSampler;
-      const lv = t ? t.levels : 1;
-      if (this.boundTex[i] !== texObj) {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, texObj);
-        this.boundTex[i] = texObj;
+    if (texMask !== 0 || this.lastTexMask !== 0 || progChanged) {
+      let levelsChanged = progChanged;
+      for (let i = 0; i < 8; i++) {
+        const t = ((texMask >> i) & 1) ? this.tex(u32[texIds + i]) : null;
+        const texObj = t ? t.gl : this.dummyTex;
+        const samObj = t ? this.sampler(u32[tm0 + i], u32[tm1 + i]) : this.nearestSampler;
+        const lv = t ? t.levels : 1;
+        if (this.boundTex[i] !== texObj) {
+          gl.activeTexture(gl.TEXTURE0 + i);
+          gl.bindTexture(gl.TEXTURE_2D, texObj);
+          this.boundTex[i] = texObj;
+        }
+        if (this.boundSam[i] !== samObj) {
+          gl.bindSampler(i, samObj);
+          this.boundSam[i] = samObj;
+        }
+        if (this.texLevelsArr[i] !== lv) {
+          this.texLevelsArr[i] = lv;
+          levelsChanged = true;
+        }
       }
-      if (this.boundSam[i] !== samObj) {
-        gl.bindSampler(i, samObj);
-        this.boundSam[i] = samObj;
-      }
-      if (this.texLevelsArr[i] !== lv) {
-        this.texLevelsArr[i] = lv;
-        levelsChanged = true;
-      }
+      if (levelsChanged && gp.uTexLevels) gl.uniform1iv(gp.uTexLevels, this.texLevelsArr);
+      this.lastTexMask = texMask;
     }
-    if (levelsChanged && gp.uTexLevels) gl.uniform1iv(gp.uTexLevels, this.texLevelsArr);
 
     // Scissor (row 0 = top of FBO, cached to cut redundant WebGL2 IPC calls)
     if (this.lastSc0 !== sc[0] || this.lastSc1 !== sc[1] || this.lastSc2 !== sc[2] || this.lastSc3 !== sc[3]) {
@@ -651,7 +691,10 @@ export class WebGL2Renderer {
       gl.bindVertexArray(this.gxVao);
       this.lastVao = this.gxVao;
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+    if (this.boundVbo !== this.vbo) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
+      this.boundVbo = this.vbo;
+    }
     const vboBase = (this.vboOff + 15) & ~15;
     if (vboBase + vbytes > this.vboCap) {
       if (vbytes > this.vboCap) { while (this.vboCap < vbytes) this.vboCap *= 2; }
@@ -666,7 +709,10 @@ export class WebGL2Renderer {
     this.vboOff += vbytes;
 
     const ibytes = nidx * 2;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+    if (this.gxVaoIbo !== this.ibo) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
+      this.gxVaoIbo = this.ibo;
+    }
     const iboBase = (this.iboOff + 3) & ~3;
     if (iboBase + ibytes > this.iboCap) {
       if (ibytes > this.iboCap) { while (this.iboCap < ibytes) this.iboCap *= 2; }
@@ -874,6 +920,8 @@ export class WebGL2Renderer {
         this.iboOff = 0;
         this.vsDirty = true;
         this.psDirty = true;
+        this.boundVbo = null;
+        this.gxVaoIbo = null;
       }
       if (this.copyBuf.byteLength > 512 * 1024) {
         this.copyBuf = new Uint8Array(256 * 1024);

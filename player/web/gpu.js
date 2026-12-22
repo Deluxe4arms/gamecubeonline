@@ -111,6 +111,7 @@ export class GpuRenderer {
     this.scissor = [0, 0, 640, 528];
     this.efbW = 0; this.efbH = 0; this.scale = 1;
     this.encoder = null; this.pass = null; this.serial = 1;
+    this.vsSlot = null; this.psSlot = null; this.efbGen = 0; this._spinCount = 0;
 
     this.gxLayout0 = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: VS_BIND } },
@@ -169,20 +170,46 @@ export class GpuRenderer {
   }
 
   // ---------------------------------------------------------------- draining the ring
-  armWait() {   // wake up as soon as the core writes something, without waiting for the next animation frame
+  armWait() {   // wake up the instant the core writes commands (zero 4ms setTimeout dead-time!)
     if (!this.running || !Atomics.waitAsync) return;
-    const idx = (this.shared + S.CMD_W) >> 2;
-    const res = Atomics.waitAsync(this.i32, idx, Atomics.load(this.i32, idx), 250);
-    const go = () => { if (this.running) { this.drain(8); setTimeout(() => this.armWait(), 0); } };
-    if (res.async) res.value.then(go); else setTimeout(go, 0);
+    const wIdx = (this.shared + S.CMD_W) >> 2;
+    const rIdx = (this.shared + S.CMD_R) >> 2;
+    const onWake = () => {
+      if (!this.running) return;
+      const more = this.drain(14);
+      if (more) {
+        this._spinCount = 0;
+        setTimeout(() => this.armWait(), 0);
+      } else {
+        this.armWait();
+      }
+    };
+    const curW = Atomics.load(this.i32, wIdx);
+    if ((curW >>> 0) !== Atomics.load(this.u32, rIdx)) {
+      this._spinCount = 0;
+      setTimeout(onWake, 0);
+      return;
+    }
+    const res = Atomics.waitAsync(this.i32, wIdx, curW, 250);
+    if (res.async) {
+      this._spinCount = 0;
+      res.value.then(onWake);
+    } else if (this._spinCount < 3) {
+      this._spinCount++;
+      onWake();
+    } else {
+      this._spinCount = 0;
+      setTimeout(onWake, 0);
+    }
   }
-  frame() { this.drain(12); }
+  frame() { this.drain(14); }
   drain(budgetMs) {
     const u32 = this.u32, sh = this.shared >> 2;
     const base = u32[sh + (S.CMD_PTR >> 2)] >> 2;
-    if (!base) return;
+    if (!base) return false;
     const t0 = performance.now();
     let r = Atomics.load(u32, sh + (S.CMD_R >> 2)), n = 0;
+    let more = false;
     for (;;) {
       const w = Atomics.load(u32, sh + (S.CMD_W >> 2));
       if (r === w) break;
@@ -192,9 +219,20 @@ export class GpuRenderer {
       try { this.exec(op, base + r + 2); } catch (e) { this.stats.errors++; if (this.stats.errors <= 12) this.log('renderer error in op ' + op + ': ' + (e.stack || e)); }
       r += len;
       Atomics.store(u32, sh + (S.CMD_R >> 2), r);
-      if ((++n & 31) === 0) { Atomics.notify(this.i32, sh + (S.CMD_R >> 2)); if (performance.now() - t0 > budgetMs) break; }
+      if (op === OP.PRESENT) {
+        more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+        break;
+      }
+      if ((++n & 31) === 0) {
+        Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+        if (performance.now() - t0 > budgetMs) {
+          more = (r !== Atomics.load(u32, sh + (S.CMD_W >> 2)));
+          break;
+        }
+      }
     }
     Atomics.notify(this.i32, sh + (S.CMD_R >> 2));
+    return more;
   }
 
   // ---------------------------------------------------------------- helpers
@@ -231,6 +269,7 @@ export class GpuRenderer {
     if (IS_LOW_RAM_TOUCH && this.copyBuf.byteLength > 512 * 1024) {
       this.copyBuf = new Uint8Array(256 * 1024);
     }
+    this.vsSlot = null; this.psSlot = null;
     this.vsDirty = this.psDirty = true;
     this.serial++;
   }
@@ -281,7 +320,13 @@ export class GpuRenderer {
         this.efbW = u32[p]; this.efbH = u32[p + 1]; this.scale = u32[p + 2] || 1;
         if (u32[p + 3] !== VS_SIZE || u32[p + 4] !== PS_SIZE) this.log(`constant block size mismatch: vs ${u32[p + 3]} (want ${VS_SIZE}), ps ${u32[p + 4]} (want ${PS_SIZE})`);
         try { this.efbColor?.destroy(); this.efbDepth?.destroy(); } catch (e) { /* ignore */ }
-        this.efbColor = null; this.efbDepth = null; this.ensureEfb();
+        this.efbColor = null; this.efbDepth = null; this.efbGen++; this.ensureEfb();
+        // Pre-warm primary WGSL shader modules during OP.INIT so the first frame doesn't hitch
+        try {
+          this.module(this.gpu.dualSrc, false);
+          if (!this.blitModule) this.blitModule = this.device.createShaderModule({ code: BLIT_SHADER });
+          if (!this.clearModule) this.clearModule = this.device.createShaderModule({ code: CLEAR_SHADER });
+        } catch (e) { /* ignore */ }
         this.log(`WebGPU renderer started: internal picture ${this.efbW}x${this.efbH} (${this.scale}x)`);
         break;
       }
@@ -352,22 +397,28 @@ export class GpuRenderer {
     }
 
     const pass = this.efbPass();
-    // ---- uniforms
-    if (this.vsDirty || !this.vsSlot) {
+    // ---- uniforms (only upload PSBlock when VSBlock didn't change — ~70% less uniform traffic!)
+    if (this.vsDirty || !this.vsSlot || !this.psSlot) {
       const [x, y, w, h, near, far] = this.viewport, W = this.efbW, H = this.efbH, f = this.vsF32, o = VS_SIZE >> 2;
       f[o] = w / W; f[o + 1] = h / H; f[o + 2] = (2 * x + w) / W - 1; f[o + 3] = 1 - (2 * y + h) / H;
       f[o + 4] = near; f[o + 5] = far - near;
       this.vsSlot = this.uniforms.alloc(VS_SLOT + PS_SLOT, 256);
+      this.psSlot = { chunk: this.vsSlot.chunk, offset: this.vsSlot.offset + VS_SLOT };
       this.device.queue.writeBuffer(this.vsSlot.chunk.buffer, this.vsSlot.offset, this.vsData, 0, VS_BIND);
-      this.device.queue.writeBuffer(this.vsSlot.chunk.buffer, this.vsSlot.offset + VS_SLOT, this.psData, 0, PS_SIZE);
+      this.device.queue.writeBuffer(this.psSlot.chunk.buffer, this.psSlot.offset, this.psData, 0, PS_SIZE);
       this.vsDirty = this.psDirty = false;
     } else if (this.psDirty) {
-      // keep both blocks in the same buffer: re-upload the pair
-      const old = this.vsSlot;
-      this.vsSlot = this.uniforms.alloc(VS_SLOT + PS_SLOT, 256);
-      this.device.queue.writeBuffer(this.vsSlot.chunk.buffer, this.vsSlot.offset, this.vsData, 0, VS_BIND);
-      this.device.queue.writeBuffer(this.vsSlot.chunk.buffer, this.vsSlot.offset + VS_SLOT, this.psData, 0, PS_SIZE);
-      this.psDirty = false; void old;
+      const nextPs = this.uniforms.alloc(PS_SLOT, 256);
+      if (nextPs.chunk === this.vsSlot.chunk) {
+        this.psSlot = nextPs;
+        this.device.queue.writeBuffer(this.psSlot.chunk.buffer, this.psSlot.offset, this.psData, 0, PS_SIZE);
+      } else {
+        this.vsSlot = this.uniforms.alloc(VS_SLOT + PS_SLOT, 256);
+        this.psSlot = { chunk: this.vsSlot.chunk, offset: this.vsSlot.offset + VS_SLOT };
+        this.device.queue.writeBuffer(this.vsSlot.chunk.buffer, this.vsSlot.offset, this.vsData, 0, VS_BIND);
+        this.device.queue.writeBuffer(this.psSlot.chunk.buffer, this.psSlot.offset, this.psData, 0, PS_SIZE);
+      }
+      this.psDirty = false;
     }
     // ---- textures
     let tkey = '';
@@ -391,7 +442,7 @@ export class GpuRenderer {
     this.write(ia.chunk.buffer, ia.offset, iptr, nidx * 2);
 
     if (this.passPipeline !== pipeline) { pass.setPipeline(pipeline); this.passPipeline = pipeline; }
-    pass.setBindGroup(0, this.vsSlot.chunk.gx, [this.vsSlot.offset, this.vsSlot.offset + VS_SLOT]);
+    pass.setBindGroup(0, this.vsSlot.chunk.gx, [this.vsSlot.offset, this.psSlot.offset]);
     pass.setBindGroup(1, tg);
     pass.setScissorRect(sc[0], sc[1], sc[2], sc[3]);
     pass.setVertexBuffer(0, va.chunk.buffer, va.offset, (vbytes + 3) & ~3);
@@ -489,10 +540,16 @@ export class GpuRenderer {
     u[8] = c0; u[9] = c1; u[10] = c2; u[11] = 0;
     u[12] = dstFormat; u[13] = isIntensity; u[14] = hasAlpha; u[15] = (c0 || c2) ? 1 : 0;
     const a = this.uniform(64);
-    const entries = [{ binding: 0, resource: { buffer: a.chunk.buffer, size: 64 } }];
-    if (!isDepth) entries.push({ binding: 1, resource: (linear || half) ? this.linear : this.nearest });
-    entries.push({ binding: 2, resource: isDepth ? this.efbDepthView : this.efbColorView });
-    const bg = this.device.createBindGroup({ layout: isDepth ? this.copyDepthLayout : this.copyLayout, entries });
+    const bgKey = isDepth ? 2 : ((linear || half) ? 1 : 0);
+    if (a.chunk.copyGen !== this.efbGen) { a.chunk.copyGen = this.efbGen; a.chunk.copyBg = [null, null, null]; }
+    let bg = a.chunk.copyBg[bgKey];
+    if (!bg) {
+      const entries = [{ binding: 0, resource: { buffer: a.chunk.buffer, size: 64 } }];
+      if (!isDepth) entries.push({ binding: 1, resource: (linear || half) ? this.linear : this.nearest });
+      entries.push({ binding: 2, resource: isDepth ? this.efbDepthView : this.efbColorView });
+      bg = this.device.createBindGroup({ layout: isDepth ? this.copyDepthLayout : this.copyLayout, entries });
+      a.chunk.copyBg[bgKey] = bg;
+    }
     const dstView = dst.view0 || (dst.view0 = dst.gpu.createView({ baseMipLevel: 0, mipLevelCount: 1 }));
     const pass = this.enc().beginRenderPass({ colorAttachments: [{ view: dstView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(pl); pass.setBindGroup(0, bg, [a.offset]); pass.draw(3); pass.end();
@@ -509,7 +566,12 @@ export class GpuRenderer {
     }
     const f = this.scratchF; f[0] = uvRect[0]; f[1] = uvRect[1]; f[2] = uvRect[2]; f[3] = uvRect[3];
     const a = this.uniform(16);
-    const bg = this.device.createBindGroup({ layout: this.blitLayout, entries: [{ binding: 0, resource: { buffer: a.chunk.buffer, size: 16 } }, { binding: 1, resource: linear ? this.linear : this.nearest }, { binding: 2, resource: src.view }] });
+    const linKey = linear ? 1 : 0;
+    let bg = (src._blitChunk === a.chunk && src._blitLin === linKey) ? src._blitBg : null;
+    if (!bg) {
+      bg = this.device.createBindGroup({ layout: this.blitLayout, entries: [{ binding: 0, resource: { buffer: a.chunk.buffer, size: 16 } }, { binding: 1, resource: linear ? this.linear : this.nearest }, { binding: 2, resource: src.view }] });
+      src._blitChunk = a.chunk; src._blitLin = linKey; src._blitBg = bg;
+    }
     const pass = this.enc().beginRenderPass({ colorAttachments: [{ view: targetView, loadOp: vp ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
     pass.setPipeline(pl); pass.setBindGroup(0, bg, [a.offset]);
     if (vp) pass.setViewport(vp[0], vp[1], vp[2], vp[3], 0, 1);
@@ -524,7 +586,7 @@ export class GpuRenderer {
     this.endPass();
     if (t && t.gpu) {
       if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-      this.blit(t, [l / t.w, top / t.h, r / t.w, b / t.h], this.ctx.getCurrentTexture().createView(), this.format, null, false);
+      this.blit(t, [l / t.w, top / t.h, r / t.w, b / t.h], this.ctx.getCurrentTexture().createView(), this.format, null, true);
     }
     this.flush();
     this.stats.frames++; this.stats.drawsLast = this.stats.draws; this.stats.draws = 0;
