@@ -161,6 +161,7 @@ if (isEmbedded) {
     exitBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopImmediatePropagation();
+      captureLiveGameThumbnail();
       notifyParent({ type: 'gamecube:fullscreen', active: false });
     }, true);
   }
@@ -307,6 +308,7 @@ if (isEmbedded) {
       const cleanTitle = name.replace(/\.[^.]+$/, '');
       showBootLoader(`Booting ${cleanTitle}…`, 'Loading disc & compiling shaders (first boot takes a few seconds)…');
       window.gcw?.load?.(data.file, name);
+      scheduleThumbCaptures();
       setImmersiveUi(data.autoFullscreen !== false);
       notifyParent({ type: 'gamecube:game-loaded', title: cleanTitle });
       window.focus();
@@ -316,6 +318,7 @@ if (isEmbedded) {
       keepScreenAwake();
       showBootLoader(`Booting ${data.title || 'GameCube Game'}…`, 'Loading Dolphin engine & compiling GPU shaders…');
       window.gcw?.loadUrl?.(data.url);
+      scheduleThumbCaptures();
       setImmersiveUi(data.autoFullscreen !== false);
       notifyParent({ type: 'gamecube:game-loaded', title: data.title || 'GameCube Game' });
       window.focus();
@@ -337,6 +340,7 @@ if (isEmbedded) {
         if (fsSlotSelect) fsSlotSelect.value = mainSlot.value;
       }
       navigator.storage?.persist?.().catch(() => {});
+      captureLiveGameThumbnail();
       await window.gcw?.saveState?.();
       document.getElementById('stage')?.focus({ preventScroll: true });
     } else if (data.type === 'gamecube:load-state') {
@@ -367,6 +371,54 @@ if (isEmbedded) {
     }
   };
   announceReady();
+
+  // Capture a live non-black game frame thumbnail from the running canvas and send it to parent
+  // so the Apple TV Games Folder and Played Game Blocks display the real game image!
+  let thumbCaptureCount = 0;
+  let thumbTimers = [];
+  function clearThumbTimers() {
+    thumbTimers.forEach((t) => clearTimeout(t));
+    thumbTimers = [];
+  }
+  function captureLiveGameThumbnail() {
+    try {
+      const stage = document.getElementById('stage');
+      const src = stage?.querySelector('canvas') || document.querySelector('canvas');
+      if (!src || !src.width || !src.height) return false;
+      const w = 384;
+      const h = 240;
+      const tmp = document.createElement('canvas');
+      tmp.width = w;
+      tmp.height = h;
+      const ctx = tmp.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      ctx.drawImage(src, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let lit = 0;
+      const step = 16 * 4;
+      for (let i = 0; i < data.length; i += step) {
+        if (data[i] + data[i + 1] + data[i + 2] > 36) lit++;
+      }
+      // Skip all-black loading frames
+      if (lit < 25) return false;
+      const dataUrl = tmp.toDataURL('image/jpeg', 0.82);
+      if (dataUrl && dataUrl.length > 1200) {
+        notifyParent({ type: 'gamecube:thumbnail', dataUrl });
+        thumbCaptureCount++;
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+  function scheduleThumbCaptures() {
+    clearThumbTimers();
+    thumbCaptureCount = 0;
+    for (const ms of [4500, 10000, 20000, 35000]) {
+      thumbTimers.push(setTimeout(() => {
+        if (thumbCaptureCount < 2) captureLiveGameThumbnail();
+      }, ms));
+    }
+  }
 
   // Periodically relay status to parent (boot loader timer stops automatically once first frame renders).
   let lastStatusKey = '';

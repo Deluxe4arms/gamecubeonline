@@ -811,7 +811,8 @@ html[data-tv-theme="light"] .tvos-tile-folder { background: rgba(255, 255, 255, 
   gap: 6px;
 }
 .tv-folder-mini-cell {
-  border-radius: 6px;
+  position: relative;
+  border-radius: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -822,6 +823,57 @@ html[data-tv-theme="light"] .tvos-tile-folder { background: rgba(255, 255, 255, 
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 .tv-folder-mini-cell svg { width: 16px; height: 16px; }
+.tv-folder-mini-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Full-Bleed Real Game Cover Image inside Apple TV Game Blocks */
+.tvos-tile-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  display: block;
+  transition: transform 0.28s cubic-bezier(0.2, 0.82, 0.22, 1);
+}
+.tvos-tile-wrap:hover .tvos-tile-cover-img,
+.tvos-tile-wrap:focus-visible .tvos-tile-cover-img {
+  transform: scale(1.05);
+}
+.tvos-tile-has-cover {
+  justify-content: flex-end;
+  align-items: flex-start;
+  text-align: left;
+  padding: 12px 13px;
+}
+.tvos-tile-has-cover::after {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.04) 42%, rgba(0, 0, 0, 0.78) 100%);
+}
+.tvos-tile-has-cover .tvos-tile-inner {
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+}
+.tvos-tile-has-cover .tile-art-main {
+  font-size: clamp(13px, 1.25vw, 16px);
+  line-height: 1.15;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+.tv-shelf-emblem-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 .tv-folder-mini-cell.empty {
   background: rgba(255, 255, 255, 0.08);
   border: 1px dashed rgba(255, 255, 255, 0.16);

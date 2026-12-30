@@ -814,6 +814,8 @@ window.addEventListener('message', async (event) => {
       pendingFlushWaiters.delete(data.reqId);
       waiter();
     }
+  } else if (data.type === 'gamecube:thumbnail' && data.dataUrl) {
+    window.__GC_UPDATE_ACTIVE_THUMB__?.(data.dataUrl);
   } else if (data.type === 'gamecube:status') {
     if (stageTitle && emulatorMounted && data.stats && data.stats !== 'loading') {
       const base = (currentGameTitle || 'GAMECUBE GAME').toUpperCase();
@@ -1067,10 +1069,15 @@ if (menuButton && nav) {
       if (btn.dataset.tvGlowA) document.documentElement.style.setProperty('--tv-glow-a', btn.dataset.tvGlowA);
       if (btn.dataset.tvGlowB) document.documentElement.style.setProperty('--tv-glow-b', btn.dataset.tvGlowB);
       if (shelfEmblem) {
-        const svg = tile.querySelector('.tile-art-svg');
-        const icon = tile.querySelector('.tile-art-icon');
-        const word = tile.querySelector('.tile-art-main');
-        shelfEmblem.innerHTML = `${svg ? svg.innerHTML : (icon ? `<span style="font-size:44px;">${icon.textContent}</span>` : '')}<span>${word ? word.textContent : ''}</span>`;
+        const coverSrc = btn.dataset.tvCover || '';
+        if (coverSrc) {
+          shelfEmblem.innerHTML = `<img class="tv-shelf-emblem-img" src="${coverSrc}" alt="">`;
+        } else {
+          const svg = tile.querySelector('.tile-art-svg');
+          const icon = tile.querySelector('.tile-art-icon');
+          const word = tile.querySelector('.tile-art-main');
+          shelfEmblem.innerHTML = `${svg ? svg.innerHTML : (icon ? `<span style="font-size:44px;">${icon.textContent}</span>` : '')}<span>${word ? word.textContent : ''}</span>`;
+        }
       }
     };
 
@@ -1194,11 +1201,61 @@ if (menuButton && nav) {
   const folderCloseBtn = document.querySelector('#tv-folder-close-btn');
   const folderAddBtn = document.querySelector('#tv-folder-add-btn');
   let cachedGcBlocks = [];
+  let activeGcBlockId = '';
+
+  function builtInCoverForUrl(demoUrl) {
+    if (!demoUrl) return '';
+    if (demoUrl.includes('blockamok')) return 'player/web/img/covers/blockamok.jpg';
+    if (demoUrl.includes('crafti')) return 'player/web/img/covers/crafti.jpg';
+    if (demoUrl.includes('methane')) return 'player/web/img/covers/methane.jpg';
+    return '';
+  }
+
+  function sanitizeLibretroName(raw) {
+    return String(raw || '')
+      .replace(/(\.nkit)?\.[^.]+$/i, '')
+      .replace(/[&*/:`<>?\\|"]/g, '_')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Try official GameCube box art from jsDelivr (sends CORP: cross-origin, COEP-safe!)
+  function probeImageCors(url) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(url);
+      img.onerror = () => resolve('');
+      img.src = url;
+    });
+  }
+
+  async function resolveOfficialGcCover(title) {
+    const clean = sanitizeLibretroName(title);
+    if (!clean) return '';
+    const noTags = clean.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const names = Array.from(new Set([
+      clean,
+      clean.replace(/\s*\(Rev\s*\d+\)/gi, '').trim(),
+      noTags ? `${noTags} (USA)` : '',
+      noTags ? `${noTags} (USA) (En,Ja)` : '',
+      noTags ? `${noTags} (Europe)` : '',
+    ].filter(Boolean)));
+    const base = 'https://cdn.jsdelivr.net/gh/libretro-thumbnails/Nintendo_-_GameCube@master';
+    for (const folder of ['Named_Boxarts', 'Named_Titles']) {
+      for (const n of names) {
+        const found = await probeImageCors(`${base}/${folder}/${encodeURIComponent(n)}.png`);
+        if (found) return found;
+      }
+    }
+    return '';
+  }
 
   function buildGcBlockElement(item, closeFolderOnLaunch = false) {
     const cubeSvg = '<svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>';
     const pal = gcBlockPalette(item.title);
     const ready = Boolean(item.file || item.demoUrl);
+    const coverSrc = item.coverUrl || builtInCoverForUrl(item.demoUrl) || '';
     const btn = document.createElement('div');
     btn.className = 'tvos-tile-wrap';
     btn.tabIndex = 0;
@@ -1213,15 +1270,18 @@ if (menuButton && nav) {
     btn.dataset.tvBg = pal.bg;
     btn.dataset.tvGlowA = pal.a;
     btn.dataset.tvGlowB = pal.b;
+    if (coverSrc) btn.dataset.tvCover = coverSrc;
 
-    const shortTitle = item.title.length > 20 ? item.title.slice(0, 19) + '…' : item.title;
+    const shortTitle = item.title.length > 22 ? item.title.slice(0, 21) + '…' : item.title;
+    const isRemoteCover = /^https?:\/\//i.test(coverSrc);
     btn.innerHTML = `
       <button type="button" class="tv-lib-del" title="Remove Game Block" aria-label="Remove ${item.title}">✕</button>
-      <span class="tvos-tile" style="background:${pal.bg}">
+      <span class="tvos-tile${coverSrc ? ' tvos-tile-has-cover' : ''}" style="background:${pal.bg}">
+        ${coverSrc ? `<img class="tvos-tile-cover-img" src="${coverSrc}"${isRemoteCover ? ' crossorigin="anonymous"' : ''} alt="${item.title}">` : ''}
         <span class="tvos-tile-glare"></span>
         <span class="tvos-tile-inner">
           <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
-          <span class="tile-art-svg">${cubeSvg}</span>
+          ${coverSrc ? '' : `<span class="tile-art-svg">${cubeSvg}</span>`}
           <span class="tile-art-main">${shortTitle}</span>
           <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
         </span>
@@ -1306,7 +1366,7 @@ if (menuButton && nav) {
       items.sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0));
       cachedGcBlocks = items;
 
-      // Update live 3×2 mini preview inside the Apple TV Games Folder box
+      // Update live 3×2 mini preview inside the Apple TV Games Folder box (with real game images!)
       if (folderCountBadge) {
         folderCountBadge.textContent = String(items.length);
         folderCountBadge.hidden = items.length === 0;
@@ -1318,9 +1378,19 @@ if (menuButton && nav) {
           const cell = document.createElement('span');
           if (it) {
             const pal = gcBlockPalette(it.title);
+            const coverSrc = it.coverUrl || builtInCoverForUrl(it.demoUrl) || '';
             cell.className = 'tv-folder-mini-cell';
             cell.style.background = pal.bg;
-            cell.textContent = (it.gameId || it.title.slice(0, 3)).slice(0, 4);
+            if (coverSrc) {
+              const img = document.createElement('img');
+              img.className = 'tv-folder-mini-img';
+              if (/^https?:\/\//i.test(coverSrc)) img.crossOrigin = 'anonymous';
+              img.src = coverSrc;
+              img.alt = it.title;
+              cell.appendChild(img);
+            } else {
+              cell.textContent = (it.gameId || it.title.slice(0, 3)).slice(0, 4);
+            }
           } else {
             cell.className = 'tv-folder-mini-cell empty';
           }
@@ -1341,8 +1411,29 @@ if (menuButton && nav) {
     } catch {}
   }
 
+  window.__GC_UPDATE_ACTIVE_THUMB__ = async (dataUrl) => {
+    if (!activeGcBlockId || !dataUrl) return;
+    try {
+      const items = await blocksGetAll();
+      const existing = items.find((x) => x.id === activeGcBlockId);
+      if (!existing) return;
+      // Keep official box art if already found; otherwise save the live gameplay screenshot!
+      if (existing.coverUrl && /^https?:\/\//i.test(existing.coverUrl)) return;
+      await blocksPut({ ...existing, coverUrl: dataUrl });
+      renderPlayedBlocks();
+    } catch {}
+  };
+
   window.__GC_SAVE_PLAYED_BLOCK__ = async (entry) => {
     if (!entry || !entry.id || !entry.title) return;
+    activeGcBlockId = entry.id;
+    let existingCover = builtInCoverForUrl(entry.demoUrl) || '';
+    try {
+      const all = await blocksGetAll();
+      const prev = all.find((x) => x.id === entry.id);
+      if (prev?.coverUrl) existingCover = prev.coverUrl;
+    } catch {}
+
     const base = {
       id: entry.id,
       title: entry.title,
@@ -1350,15 +1441,30 @@ if (menuButton && nav) {
       size: entry.size || 0,
       gameId: entry.gameId || '',
       demoUrl: entry.demoUrl || '',
+      coverUrl: existingCover,
       lastPlayedAt: Date.now(),
     };
     try {
       await blocksPut({ ...base, file: entry.file || null });
     } catch {
-      // Fallback if huge ISO exceeds browser IndexedDB quota: still keep the Apple TV block!
       try { await blocksPut({ ...base, file: null }); } catch {}
     }
     renderPlayedBlocks();
+
+    // Fetch official GameCube box art in the background if we don't have an image yet
+    if (!existingCover && !entry.demoUrl) {
+      const official = await resolveOfficialGcCover(entry.title);
+      if (official) {
+        try {
+          const all = await blocksGetAll();
+          const cur = all.find((x) => x.id === entry.id);
+          if (cur) {
+            await blocksPut({ ...cur, coverUrl: official });
+            renderPlayedBlocks();
+          }
+        } catch {}
+      }
+    }
   };
 
   if (clearBlocksBtn) {
