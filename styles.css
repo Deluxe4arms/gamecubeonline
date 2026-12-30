@@ -954,6 +954,38 @@ html[data-tv-theme="light"] .tvos-tile-folder { background: rgba(255, 255, 255, 
   text-transform: uppercase;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
 }
+
+/* Pure Clean Cover Art Apple TV Game Blocks (zero text over cover artwork!) */
+.tvos-tile-pure-art::after {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 36%, rgba(0, 0, 0, 0.16) 100%) !important;
+}
+.tvos-cover-corner-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  background: rgba(8, 12, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Fullscreen Stacking-Context & Sticky Header Guard (never overlaps gameplay!) */
+body.emulator-fullscreen .site-header.tv-topbar {
+  display: none !important;
+}
+body.emulator-fullscreen .tvos-shell {
+  z-index: auto !important;
+}
+#play, #guide, #controls, #system, #tv-settings-drawer {
+  scroll-margin-top: 84px;
+}
 .tv-folder-mini-cell.empty {
   background: rgba(255, 255, 255, 0.08);
   border: 1px dashed rgba(255, 255, 255, 0.16);

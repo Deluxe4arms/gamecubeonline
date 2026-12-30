@@ -1386,15 +1386,17 @@ if (menuButton && nav) {
     const isRemoteCover = /^https?:\/\//i.test(coverSrc);
     btn.innerHTML = `
       <button type="button" class="tv-lib-del" title="Remove Game Block" aria-label="Remove ${item.title}">✕</button>
-      <span class="tvos-tile${coverSrc ? ' tvos-tile-has-cover' : ''}" style="background:${pal.bg}">
+      <span class="tvos-tile${coverSrc ? ' tvos-tile-has-cover tvos-tile-pure-art' : ''}" style="background:${pal.bg}">
         ${coverSrc ? `<img class="tvos-tile-cover-img" src="${coverSrc}"${isRemoteCover ? ' crossorigin="anonymous"' : ''} alt="${item.title}">` : ''}
         <span class="tvos-tile-glare"></span>
-        <span class="tvos-tile-inner">
-          <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
-          ${coverSrc ? '' : `<span class="tile-art-svg">${cubeSvg}</span>`}
-          <span class="tile-art-main">${shortTitle}</span>
-          <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
-        </span>
+        ${coverSrc
+          ? `<span class="tvos-cover-corner-pill">${item.gameId || 'GAMECUBE'}</span>`
+          : `<span class="tvos-tile-inner">
+              <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
+              <span class="tile-art-svg">${cubeSvg}</span>
+              <span class="tile-art-main">${shortTitle}</span>
+              <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
+            </span>`}
       </span>
       <span class="tvos-caption">${item.title}</span>
     `;
@@ -1556,8 +1558,9 @@ if (menuButton && nav) {
       coverUrl: existingCover,
       lastPlayedAt: Date.now(),
     };
+    const canStoreBlob = Boolean(entry.file && entry.file.size <= 120 * 1024 * 1024);
     try {
-      await blocksPut({ ...base, file: entry.file || null });
+      await blocksPut({ ...base, file: canStoreBlob ? entry.file : null });
     } catch {
       try { await blocksPut({ ...base, file: null }); } catch {}
     }
