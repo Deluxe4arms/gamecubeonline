@@ -1185,77 +1185,158 @@ if (menuButton && nav) {
     return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(0)} MB`;
   }
 
+  const folderBox = document.querySelector('#tv-games-folder-box');
+  const folderMiniGrid = document.querySelector('#tv-folder-mini-grid');
+  const folderCountBadge = document.querySelector('#tv-folder-count');
+  const folderOverlay = document.querySelector('#tv-folder-overlay');
+  const folderTitleEl = document.querySelector('#tv-folder-title');
+  const folderGridEl = document.querySelector('#tv-folder-grid');
+  const folderCloseBtn = document.querySelector('#tv-folder-close-btn');
+  const folderAddBtn = document.querySelector('#tv-folder-add-btn');
+  let cachedGcBlocks = [];
+
+  function buildGcBlockElement(item, closeFolderOnLaunch = false) {
+    const cubeSvg = '<svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>';
+    const pal = gcBlockPalette(item.title);
+    const ready = Boolean(item.file || item.demoUrl);
+    const btn = document.createElement('div');
+    btn.className = 'tvos-tile-wrap';
+    btn.tabIndex = 0;
+    btn.setAttribute('role', 'button');
+    btn.dataset.tvFocusable = '1';
+    btn.dataset.tvTitle = item.title;
+    btn.dataset.tvBadge = item.gameId ? `GAMECUBE · ${item.gameId}` : 'PLAYED GAMECUBE BLOCK';
+    btn.dataset.tvDesc = ready
+      ? `Saved in your browser (${formatGcSize(item.size)}). Tap this Apple TV block to launch straight back into fullscreen.`
+      : `Recently played GameCube disc (${formatGcSize(item.size)}). Tap to re-select ${item.fileName} and play in fullscreen.`;
+    btn.dataset.tvExts = `${formatGcSize(item.size).toUpperCase()} · ${ready ? '1-CLICK PLAY' : 'SELECT DISC'}`;
+    btn.dataset.tvBg = pal.bg;
+    btn.dataset.tvGlowA = pal.a;
+    btn.dataset.tvGlowB = pal.b;
+
+    const shortTitle = item.title.length > 20 ? item.title.slice(0, 19) + '…' : item.title;
+    btn.innerHTML = `
+      <button type="button" class="tv-lib-del" title="Remove Game Block" aria-label="Remove ${item.title}">✕</button>
+      <span class="tvos-tile" style="background:${pal.bg}">
+        <span class="tvos-tile-glare"></span>
+        <span class="tvos-tile-inner">
+          <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
+          <span class="tile-art-svg">${cubeSvg}</span>
+          <span class="tile-art-main">${shortTitle}</span>
+          <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
+        </span>
+      </span>
+      <span class="tvos-caption">${item.title}</span>
+    `;
+
+    const launch = () => {
+      if (closeFolderOnLaunch && folderOverlay) folderOverlay.hidden = true;
+      if (item.demoUrl) {
+        launchBuiltInDemo({ url: item.demoUrl, title: item.title });
+      } else if (item.file) {
+        mountFileInEmbeddedEmulator(item.file);
+      } else {
+        if (fileStatus) {
+          fileStatus.textContent = `SELECT "${item.fileName}" TO RESUME ${item.title.toUpperCase()}`;
+        }
+        fileInput?.click();
+      }
+    };
+    btn.addEventListener('click', (e) => {
+      if (e.target.closest('.tv-lib-del')) return;
+      launch();
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launch(); }
+    });
+    btn.querySelector('.tv-lib-del')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await blocksDelete(item.id);
+      renderPlayedBlocks();
+    });
+    bindTvBox(btn);
+    return btn;
+  }
+
+  function renderGcFolderModal() {
+    if (!folderGridEl) return;
+    folderGridEl.innerHTML = '';
+    if (folderTitleEl) {
+      folderTitleEl.textContent = cachedGcBlocks.length
+        ? `GameCube Games (${cachedGcBlocks.length})`
+        : 'GameCube Games';
+    }
+    if (!cachedGcBlocks.length) {
+      folderGridEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px 16px;color:var(--ink-soft);">Every GameCube disc or 3D game you play automatically saves right here in your Apple TV Games Folder!</div>';
+      return;
+    }
+    for (const item of cachedGcBlocks) {
+      folderGridEl.appendChild(buildGcBlockElement(item, true));
+    }
+  }
+
+  if (folderBox && folderOverlay) {
+    folderBox.addEventListener('click', () => {
+      renderGcFolderModal();
+      folderOverlay.hidden = false;
+    });
+  }
+  if (folderCloseBtn && folderOverlay) {
+    folderCloseBtn.addEventListener('click', () => { folderOverlay.hidden = true; });
+  }
+  if (folderAddBtn && folderOverlay) {
+    folderAddBtn.addEventListener('click', () => {
+      folderOverlay.hidden = true;
+      fileInput?.click();
+    });
+  }
+  if (folderOverlay) {
+    folderOverlay.addEventListener('click', (e) => {
+      if (e.target === folderOverlay) folderOverlay.hidden = true;
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !folderOverlay.hidden) folderOverlay.hidden = true;
+    });
+  }
+
   async function renderPlayedBlocks() {
     if (!playedSection || !playedGrid) return;
     try {
       const items = await blocksGetAll();
       items.sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0));
+      cachedGcBlocks = items;
+
+      // Update live 3×2 mini preview inside the Apple TV Games Folder box
+      if (folderCountBadge) {
+        folderCountBadge.textContent = String(items.length);
+        folderCountBadge.hidden = items.length === 0;
+      }
+      if (folderMiniGrid) {
+        folderMiniGrid.innerHTML = '';
+        for (let i = 0; i < 6; i++) {
+          const it = items[i];
+          const cell = document.createElement('span');
+          if (it) {
+            const pal = gcBlockPalette(it.title);
+            cell.className = 'tv-folder-mini-cell';
+            cell.style.background = pal.bg;
+            cell.textContent = (it.gameId || it.title.slice(0, 3)).slice(0, 4);
+          } else {
+            cell.className = 'tv-folder-mini-cell empty';
+          }
+          folderMiniGrid.appendChild(cell);
+        }
+      }
+      if (folderOverlay && !folderOverlay.hidden) renderGcFolderModal();
+
       playedGrid.innerHTML = '';
       if (!items.length) {
         playedSection.hidden = true;
         return;
       }
       playedSection.hidden = false;
-      const cubeSvg = '<svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>';
       for (const item of items.slice(0, 12)) {
-        const pal = gcBlockPalette(item.title);
-        const ready = Boolean(item.file || item.demoUrl);
-        const btn = document.createElement('div');
-        btn.className = 'tvos-tile-wrap';
-        btn.tabIndex = 0;
-        btn.setAttribute('role', 'button');
-        btn.dataset.tvFocusable = '1';
-        btn.dataset.tvTitle = item.title;
-        btn.dataset.tvBadge = item.gameId ? `GAMECUBE · ${item.gameId}` : 'PLAYED GAMECUBE BLOCK';
-        btn.dataset.tvDesc = ready
-          ? `Saved in your browser (${formatGcSize(item.size)}). Tap this Apple TV block to launch straight back into fullscreen.`
-          : `Recently played GameCube disc (${formatGcSize(item.size)}). Tap to re-select ${item.fileName} and play in fullscreen.`;
-        btn.dataset.tvExts = `${formatGcSize(item.size).toUpperCase()} · ${ready ? '1-CLICK PLAY' : 'SELECT DISC'}`;
-        btn.dataset.tvBg = pal.bg;
-        btn.dataset.tvGlowA = pal.a;
-        btn.dataset.tvGlowB = pal.b;
-
-        const shortTitle = item.title.length > 20 ? item.title.slice(0, 19) + '…' : item.title;
-        btn.innerHTML = `
-          <button type="button" class="tv-lib-del" title="Remove Game Block" aria-label="Remove ${item.title}">✕</button>
-          <span class="tvos-tile" style="background:${pal.bg}">
-            <span class="tvos-tile-glare"></span>
-            <span class="tvos-tile-inner">
-              <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
-              <span class="tile-art-svg">${cubeSvg}</span>
-              <span class="tile-art-main">${shortTitle}</span>
-              <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
-            </span>
-          </span>
-          <span class="tvos-caption">${item.title}</span>
-        `;
-
-        const launch = () => {
-          if (item.demoUrl) {
-            launchBuiltInDemo({ url: item.demoUrl, title: item.title });
-          } else if (item.file) {
-            mountFileInEmbeddedEmulator(item.file);
-          } else {
-            if (fileStatus) {
-              fileStatus.textContent = `SELECT "${item.fileName}" TO RESUME ${item.title.toUpperCase()}`;
-            }
-            fileInput?.click();
-          }
-        };
-        btn.addEventListener('click', (e) => {
-          if (e.target.closest('.tv-lib-del')) return;
-          launch();
-        });
-        btn.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launch(); }
-        });
-        btn.querySelector('.tv-lib-del')?.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          await blocksDelete(item.id);
-          renderPlayedBlocks();
-        });
-        bindTvBox(btn);
-        playedGrid.appendChild(btn);
+        playedGrid.appendChild(buildGcBlockElement(item, false));
       }
     } catch {}
   }

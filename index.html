@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=43">
+  <link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body>
   <!-- Dynamic Apple TV Ambient Wallpaper Glow -->
@@ -212,7 +212,7 @@
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
               <span class="tile-art-badge">3D FLYER</span>
-              <span class="tile-art-icon">🟩</span>
+              <span class="tile-art-svg"><svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 42,36 24,29 6,36" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><line x1="24" y1="6" x2="24" y2="29" stroke="currentColor" stroke-width="2.6"/></svg></span>
               <span class="tile-art-main">Blockamok</span>
             </span>
           </span>
@@ -230,7 +230,7 @@
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
               <span class="tile-art-badge">SANDBOX</span>
-              <span class="tile-art-icon">🧊</span>
+              <span class="tile-art-svg"><svg viewBox="0 0 48 48" fill="none"><rect x="9" y="9" width="13" height="13" rx="2.5" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2.6"/><rect x="26" y="9" width="13" height="13" rx="2.5" stroke="currentColor" stroke-width="2.6"/><rect x="9" y="26" width="13" height="13" rx="2.5" stroke="currentColor" stroke-width="2.6"/><rect x="26" y="26" width="13" height="13" rx="2.5" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="2.6"/></svg></span>
               <span class="tile-art-main">Crafti 3D</span>
             </span>
           </span>
@@ -248,30 +248,35 @@
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
               <span class="tile-art-badge">ARCADE</span>
-              <span class="tile-art-icon">🔥</span>
+              <span class="tile-art-svg"><svg viewBox="0 0 48 48" fill="none"><path d="M24 6c4 7 12 11 12 21a12 12 0 1 1-24 0c0-5 2.5-9 5-12 0 4 2.5 6 4 6-1-5 1-11 3-15z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/></svg></span>
               <span class="tile-art-main">Methane Bros</span>
             </span>
           </span>
           <span class="tvos-caption">Methane Bros</span>
         </button>
 
-        <a class="tvos-tile-wrap" href="player/" data-tv-focusable="1"
-          data-tv-title="Standalone Dolphin Player"
-          data-tv-badge="FULL-SCREEN DIRECT MODE"
-          data-tv-desc="Open the dedicated standalone GameCube WebGPU/WebGL2 player page directly for maximum viewport size."
-          data-tv-exts="DIRECT PLAYER · WEBGPU + WEBGL2"
+        <!-- Apple TV Games Folder Box (Live 3×2 mini preview of all played GameCube games!) -->
+        <button type="button" class="tvos-tile-wrap" id="tv-games-folder-box" data-tv-focusable="1"
+          data-tv-title="Games Folder"
+          data-tv-badge="APPLE TV GAMES FOLDER"
+          data-tv-desc="All your played and saved GameCube games organized neatly inside one Apple TV folder for instant 1-click relaunch."
+          data-tv-exts="AUTO-SAVED PLAYED GAMES"
           data-tv-bg="linear-gradient(145deg, #334155 0%, #1e293b 52%, #090d16 100%)"
-          data-tv-glow-a="rgba(100, 116, 139, 0.48)" data-tv-glow-b="rgba(59, 130, 246, 0.28)">
-          <span class="tvos-tile tile-obsidian">
+          data-tv-glow-a="rgba(99, 102, 241, 0.48)" data-tv-glow-b="rgba(56, 189, 248, 0.3)">
+          <span class="tvos-tile tvos-tile-folder">
             <span class="tvos-tile-glare"></span>
-            <span class="tvos-tile-inner">
-              <span class="tile-art-badge">DIRECT</span>
-              <span class="tile-art-icon">⛶</span>
-              <span class="tile-art-main">Player</span>
+            <span class="tv-folder-count-badge" id="tv-folder-count" hidden>0</span>
+            <span class="tv-folder-mini-grid" id="tv-folder-mini-grid">
+              <span class="tv-folder-mini-cell empty"></span>
+              <span class="tv-folder-mini-cell empty"></span>
+              <span class="tv-folder-mini-cell empty"></span>
+              <span class="tv-folder-mini-cell empty"></span>
+              <span class="tv-folder-mini-cell empty"></span>
+              <span class="tv-folder-mini-cell empty"></span>
             </span>
           </span>
-          <span class="tvos-caption">Standalone Player</span>
-        </a>
+          <span class="tvos-caption">Games Folder</span>
+        </button>
 
         <a class="tvos-tile-wrap" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer" data-tv-focusable="1"
           data-tv-title="My Arcade"
@@ -284,8 +289,8 @@
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
               <span class="tile-art-pill">26 CONSOLES</span>
+              <span class="tile-art-svg" style="color:#0071e3;"><svg viewBox="0 0 48 48" fill="none"><rect x="6" y="10" width="36" height="24" rx="6" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="3"/><path d="M16 40h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="22" r="3" fill="currentColor"/><circle cx="30" cy="22" r="3" fill="currentColor"/></svg></span>
               <span class="tile-art-main tile-dark-text">My Arcade</span>
-              <span class="tile-art-sub tile-dark-sub">PSP · PS1 · N64 · GBA</span>
             </span>
           </span>
           <span class="tvos-caption">My Arcade</span>
@@ -399,30 +404,30 @@
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
               <span class="tile-art-badge">PPSSPP</span>
+              <span class="tile-art-svg"><svg viewBox="0 0 64 40" fill="none"><rect x="3" y="7" width="58" height="26" rx="13" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="2.8"/><rect x="17" y="11" width="30" height="18" rx="3" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2"/><path d="M10 17v6M7 20h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="54" cy="17" r="1.5" fill="#f472b6"/><circle cx="54" cy="23" r="1.5" fill="#60a5fa"/><circle cx="51" cy="20" r="1.5" fill="#c084fc"/><circle cx="57" cy="20" r="1.5" fill="#f87171"/></svg></span>
               <span class="tile-art-main">PSP Web</span>
-              <span class="tile-art-sub">1.20.4-wasm</span>
             </span>
           </span>
           <span class="tvos-caption">PPSSPP Menu</span>
         </a>
 
-        <button type="button" class="tvos-tile-wrap" id="tv-reset-box" data-tv-focusable="1"
-          data-tv-title="Save-Safe Refresh"
-          data-tv-badge="PRESERVES ALL SAVES"
-          data-tv-desc="Clears stale browser caches and reloads GameCube Arcade cleanly without touching your Memory Cards or Save States."
-          data-tv-exts="SAFE CACHE RESET"
+        <a class="tvos-tile-wrap" href="player/" data-tv-focusable="1"
+          data-tv-title="Standalone Dolphin Player"
+          data-tv-badge="DIRECT FULLSCREEN PLAYER"
+          data-tv-desc="Open the dedicated standalone GameCube WebGPU/WebGL2 player page directly for maximum viewport size."
+          data-tv-exts="DIRECT PLAYER · WEBGPU + WEBGL2"
           data-tv-bg="linear-gradient(145deg, #475569 0%, #1e293b 55%, #0f172a 100%)"
           data-tv-glow-a="rgba(100, 116, 139, 0.44)" data-tv-glow-b="rgba(59, 130, 246, 0.24)">
           <span class="tvos-tile tile-slate">
             <span class="tvos-tile-glare"></span>
             <span class="tvos-tile-inner">
-              <span class="tile-art-badge">UTILITY</span>
-              <span class="tile-art-icon">↻</span>
-              <span class="tile-art-main">Reset Cache</span>
+              <span class="tile-art-badge">DIRECT</span>
+              <span class="tile-art-svg"><svg viewBox="0 0 48 48" fill="none"><path d="M8 18V10h8M40 18V10h-8M8 30v8h8M40 30v8h-8" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><polygon points="21,17 32,24 21,31" fill="currentColor"/></svg></span>
+              <span class="tile-art-main">Player</span>
             </span>
           </span>
-          <span class="tvos-caption">Reset Cache</span>
-        </button>
+          <span class="tvos-caption">Standalone Player</span>
+        </a>
       </div>
     </section>
 
@@ -480,6 +485,20 @@
     <div class="footer-copy"><p>GameCube Arcade — unofficial browser GameCube player, not affiliated with or endorsed by Nintendo or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div>
     <a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">Emulator Project ↗</a>
   </footer>
-  <script src="app.js?v=43"></script>
+  <!-- APPLE TV EXPANDED GAMES FOLDER OVERLAY -->
+  <div id="tv-folder-overlay" class="tv-folder-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="tv-folder-title">
+    <div class="tv-folder-head">
+      <h2 class="tv-folder-title" id="tv-folder-title">GameCube Games</h2>
+      <div class="stage-bar-actions">
+        <button type="button" class="button tv-btn-white" id="tv-folder-add-btn">＋ Load Disc</button>
+        <button type="button" class="button tv-btn-glass" id="tv-folder-close-btn">✕ Close</button>
+      </div>
+    </div>
+    <div class="tv-folder-body">
+      <div class="tv-folder-grid" id="tv-folder-grid"></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=44"></script>
 </body>
 </html>
