@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-tv-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,99 +7,54 @@
   <meta name="apple-mobile-web-app-title" content="GameCube">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#cfdbe4">
+  <meta name="theme-color" content="#080b12">
   <link rel="manifest" href="manifest.json">
-  <meta name="description" content="GameCube Arcade — play your own GameCube disc images in fullscreen right in your browser on desktop, iOS, iPadOS, and Android.">
+  <meta name="description" content="GameCube Arcade — Apple TV (tvOS) style browser GameCube player with WebGPU &amp; WebGL2 hardware upscaling, 3 save slots, and Xbox/PS4/PS5/touch controllers.">
   <title>GameCube Arcade</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin>
-  <link rel="stylesheet" href="styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=43">
 </head>
 <body>
-  <header class="site-header">
+  <!-- Dynamic Apple TV Ambient Wallpaper Glow -->
+  <div class="tv-ambient-bg" id="tv-ambient-bg" aria-hidden="true"></div>
+
+  <!-- Floating Apple TV (tvOS) Top Navigation Bar -->
+  <header class="site-header tv-topbar">
     <a class="brand" href="#home" aria-label="GameCube Arcade home">
-      <span class="brand-badge" aria-hidden="true">GC</span>
-      <span class="brand-copy"><strong>GameCube</strong><small>Arcade</small></span>
+      <span class="brand-badge tv-brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.4" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>
+      </span>
+      <span class="brand-copy"><strong>GameCube Arcade</strong><small>tvOS Edition</small></span>
     </a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="#home" class="active">Featured</a>
-      <a href="#play">Player</a>
+
+    <!-- Iconic Floating Frosted-Glass tvOS Capsule Pill Bar -->
+    <nav class="main-nav tv-pill-nav" aria-label="Main navigation">
+      <a href="#home" class="active">Home</a>
+      <a href="#play">Top Shelf</a>
       <a href="#guide">How to Play</a>
       <a href="#controls">Controls</a>
       <a href="#system">System</a>
     </nav>
-    <a class="header-cta" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer">My Arcade <span>↗</span></a>
-    <button class="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+
+    <div class="tv-header-right">
+      <a class="header-cta" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer">My Arcade <span>↗</span></a>
+      <button type="button" class="tv-icon-pill" id="tv-theme-toggle" title="Switch Apple TV Dark / Light appearance" aria-label="Toggle Apple TV theme">☀️</button>
+      <span class="tv-clock" id="tv-clock" aria-hidden="true"></span>
+      <button class="menu-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+    </div>
   </header>
 
   <main id="home" class="tvos-shell">
-    <!-- Apple tvOS Featured Tile Shelf (5-across glossy widescreen tiles) -->
-    <section class="tvos-shelf-section">
-      <div class="tvos-shelf-head">
-        <div>
-          <h1>GameCube Arcade</h1>
-          <p>Tap a tile to launch immediately in fullscreen — WebGPU &amp; WebGL2 hardware acceleration on desktop, iOS, iPad, and Android.</p>
-        </div>
-        <span class="status-chip"><i></i> Private &amp; Local</span>
-      </div>
-
-      <div class="tvos-grid" aria-label="Featured Games and Launchers">
-        <button type="button" class="tvos-tile-wrap" data-pick-disc>
-          <span class="tvos-tile tile-obsidian">
-            <span class="tile-art-badge">ISO · RVZ · GCM</span>
-            <span class="tile-art-main">＋ Load Disc</span>
-            <span class="tile-art-sub">Open from device</span>
-          </span>
-          <span class="tvos-caption">1. Load Your Game</span>
-        </button>
-
-        <button type="button" class="tvos-tile-wrap" data-demo-url="games/blockamok/blockamok.dol" data-demo-title="Blockamok Remix (3D Test)">
-          <span class="tvos-tile tile-emerald">
-            <span class="tile-art-icon">🟩</span>
-            <span class="tile-art-main">Blockamok</span>
-            <span class="tile-art-sub">3D Arcade Flyer</span>
-          </span>
-          <span class="tvos-caption">2. Blockamok Remix</span>
-        </button>
-
-        <button type="button" class="tvos-tile-wrap" data-demo-url="games/crafti/crafti.dol" data-demo-title="Crafti (3D Voxel)">
-          <span class="tvos-tile tile-azure">
-            <span class="tile-art-icon">🧊</span>
-            <span class="tile-art-main">Crafti 3D</span>
-            <span class="tile-art-sub">Voxel Sandbox</span>
-          </span>
-          <span class="tvos-caption">3. Crafti 3D</span>
-        </button>
-
-        <button type="button" class="tvos-tile-wrap" data-demo-url="games/methane/methane.dol" data-demo-title="Super Methane Brothers">
-          <span class="tvos-tile tile-flame">
-            <span class="tile-art-icon">🔥</span>
-            <span class="tile-art-main">Methane Bros</span>
-            <span class="tile-art-sub">Classic Platformer</span>
-          </span>
-          <span class="tvos-caption">4. Super Methane Bros</span>
-        </button>
-
-        <a class="tvos-tile-wrap" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer">
-          <span class="tvos-tile tile-snow">
-            <span class="tile-art-pill">26 CONSOLES</span>
-            <span class="tile-art-main tile-dark-text">My Arcade</span>
-            <span class="tile-art-sub tile-dark-sub">PS1 · PSP · N64 · GBA</span>
-          </span>
-          <span class="tvos-caption">5. My Arcade Store</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- Frosted Glass Player Bay & Settings Sidebar -->
-    <section class="play-section" id="play">
-      <div class="player-card" id="player-card">
+    <!-- 1. APPLE TV TOP SHELF HERO + SEAMLESS DOLPHIN PLAYER STAGE -->
+    <section class="play-section tv-top-shelf" id="play">
+      <div class="player-card tv-shelf-card" id="player-card">
         <div class="player-stage-wrap">
           <div class="stage-bar" id="stage-bar">
             <div class="stage-bar-left">
               <span class="stage-dot" id="stage-dot"></span>
-              <span class="stage-title" id="stage-title">EMULATOR STANDBY</span>
+              <span class="stage-title" id="stage-title">TOP SHELF · GAMECUBE READY</span>
             </div>
             <div class="stage-bar-actions">
               <button class="stage-btn stage-btn-gold" id="resume-fullscreen-bar-btn" type="button" hidden>⛶ Resume Fullscreen</button>
@@ -110,25 +65,38 @@
               </select>
               <button class="stage-btn" id="save-state-btn" type="button" hidden title="Save game state (F5)">💾 Save</button>
               <button class="stage-btn" id="load-state-btn" type="button" hidden title="Load game state (F7)">📂 Load</button>
-              <label class="stage-btn" for="game-file">＋ Load Disc</label>
-              <button class="stage-btn" id="reset-cache-btn" type="button" title="Clear browser cache and reload (keeps game saves)">↻ Reset</button>
+              <label class="stage-btn stage-btn-glass" for="game-file">＋ Load Disc</label>
+              <button class="stage-btn stage-btn-glass" id="tv-settings-drawer-btn" type="button" aria-expanded="false" title="Show or hide Video, CPU, Clock &amp; Memory settings">⚙ Player</button>
+              <button class="stage-btn stage-btn-glass" id="reset-cache-btn" type="button" title="Clear browser cache and reload (keeps game saves)">↻</button>
             </div>
           </div>
-          <div class="player-screen" id="player-stage">
-            <div class="player-placeholder" id="player-placeholder">
-              <div class="screen-top"><span>GAMECUBE ARCADE</span><span class="screen-live"><i></i> READY</span></div>
-              <div class="screen-center">
-                <div class="screen-emblem"><span>▶</span></div>
-                <div class="screen-heading">Drop or Select a <em>GameCube Disc</em></div>
-                <p>Supports .iso, .rvz, .gcm, .ciso, and .dol files — stays 100% private on your device.</p>
-                <div class="placeholder-actions">
-                  <label class="button button-gold file-button" for="game-file"><span>＋</span> Select Game File</label>
-                  <button class="button button-quiet demo-button" id="try-demo-btn" type="button">▶ Try Built-In 3D Test Game</button>
+
+          <div class="player-screen tv-hero-stage" id="player-stage">
+            <div class="player-placeholder tv-shelf-hero" id="player-placeholder">
+              <div class="tv-shelf-backdrop" id="tv-shelf-backdrop"></div>
+              <div class="tv-shelf-content">
+                <div class="tv-shelf-kicker-row">
+                  <span class="tv-shelf-pill" id="tv-shelf-badge">DOLPHIN WEBGPU · 2×/4× HD</span>
+                  <span class="tv-shelf-meta" id="tv-shelf-exts">ISO · GCM · RVZ · CISO · DOL · 100% LOCAL</span>
+                </div>
+                <h1 class="tv-shelf-title" id="tv-shelf-title">GameCube Arcade</h1>
+                <p class="tv-shelf-sub" id="tv-shelf-desc">
+                  Hover or select any Apple TV box below, or drop a local GameCube disc image anywhere to boot straight into fullscreen with WebGPU/WebGL2 HD upscaling and 3 save slots.
+                </p>
+                <div class="placeholder-actions tv-shelf-actions">
+                  <label class="button tv-btn-white file-button" for="game-file">▶ Select Game Disc</label>
+                  <button class="button tv-btn-glass demo-button" id="try-demo-btn" type="button">✦ Play 3D Demo</button>
+                  <a class="button tv-btn-glass" href="player/">Standalone Player ↗</a>
                 </div>
                 <input id="game-file" type="file" accept=".iso,.gcm,.rvz,.gcz,.ciso,.wia,.dol,.elf,.nkit.iso,application/octet-stream" hidden>
-                <div class="file-status" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED</div>
+                <div class="file-status tv-shelf-hint" id="file-status" role="status" aria-live="polite">NO GAME FILE SELECTED · ARROW KEYS OR D-PAD TO BROWSE BOXES</div>
               </div>
-              <div class="screen-corner screen-corner-left">WEBGPU + WEBGL2 HARDWARE</div><div class="screen-corner screen-corner-right">INSTANT FULLSCREEN</div>
+              <div class="tv-shelf-artwork" aria-hidden="true">
+                <div class="tv-shelf-emblem" id="tv-shelf-emblem">
+                  <svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>
+                  <span>GameCube</span>
+                </div>
+              </div>
             </div>
             <iframe
               id="emulator-frame"
@@ -140,63 +108,325 @@
             ></iframe>
           </div>
         </div>
-        <aside class="player-info">
-          <div class="info-top"><span class="info-label">DOLPHIN ENGINE</span><span class="rating-tag">FULLSCREEN</span></div>
-          <div class="game-title" id="sidebar-game-title">GameCube <strong>Arcade</strong></div>
-          <p class="game-subtitle" id="sidebar-game-subtitle">Hardware GPU · Save States · Touch &amp; Gamepad</p>
-          <div class="info-divider"></div>
-          <div class="spec-row"><span>Platform</span><b>Nintendo GameCube</b></div>
-          <div class="spec-row"><span>File Types</span><b>ISO · GCM · RVZ · CISO</b></div>
-          <div class="spec-row"><span>Input</span><b>Touch / Gamepad / Keyboard</b></div>
-          <label class="mode-picker" for="video-mode">
-            <span>Video Mode</span>
-            <select id="video-mode">
-              <option value="webgpu_1x">GameCube 1× (Fastest 60 FPS · Mobile/WebGL2)</option>
-              <option value="webgpu_2x" selected>GameCube 2× HD (GPU Upscaled)</option>
-              <option value="webgpu_3x">GameCube 3× Full HD (1080p+)</option>
-              <option value="webgpu_4x">GameCube 4× Ultra HD (4K)</option>
-            </select>
-          </label>
-          <label class="mode-picker" for="cpu-mode">
-            <span>CPU Engine (Speed &amp; Compatibility)</span>
-            <select id="cpu-mode">
-              <option value="6" selected>WASM Compiler · Dual Core (Fastest)</option>
-              <option value="6_single">WASM Compiler · Fast Single Core (No Splash Hangs)</option>
-              <option value="6_compat">WASM Compiler · Max Compat (Fix Loading Loops)</option>
-              <option value="5_dual">Cached Interpreter · Dual Core (iOS No-JIT Fastest)</option>
-              <option value="5_single">Cached Interpreter · Single Core (100% Accurate No-JIT)</option>
-            </select>
-          </label>
-          <label class="mode-picker" for="clock-mode">
-            <span>Speed Boost (iOS No-JIT Clock)</span>
-            <select id="clock-mode">
-              <option value="auto" selected>Auto (iOS 45% Safe Boost · Desktop 100%)</option>
-              <option value="0.40">40% Max Safe Turbo (iPhone / Heavy 3D)</option>
-              <option value="0.45">45% Fast Console (iPad / iPhone Recommended)</option>
-              <option value="0.60">60% Smooth (M-Series iPad / Pro)</option>
-              <option value="1.00">100% Native GameCube Clock</option>
-            </select>
-          </label>
-          <label class="mode-picker" for="mem-mode">
-            <span>Memory Budget (iPad / Android / 3D)</span>
-            <select id="mem-mode">
-              <option value="auto" selected>Auto (iPad 384 · Android 448 · Desktop 640+)</option>
-              <option value="384">384 MiB (iPad / Android Safe)</option>
-              <option value="448">448 MiB (Heavy 3D Games — LEGO Star Wars)</option>
-              <option value="512">512 MiB (Android Flagship / Tablet)</option>
-              <option value="352">352 MiB (iPhone Safe)</option>
-              <option value="320">320 MiB (Ultra Low-RAM)</option>
-              <option value="640">640 MiB (Desktop / High-RAM Tablet)</option>
-            </select>
-          </label>
-          <div class="info-note">Hardware WebGPU with automatic WebGL2 GPU fallback, 3 save slots (F5/F7), on-screen touch controller, and Bluetooth gamepad support.</div>
-          <button class="button button-gold full-button" id="launch-fullscreen-btn" type="button">Play Fullscreen <b>⛶</b></button>
-          <a class="button button-outline full-button secondary-button" href="player/">Open Standalone Player <b>↗</b></a>
-          <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>
+
+        <!-- Collapsible Apple TV Player Settings Drawer (keeps Home Screen pure Apple TV!) -->
+        <aside class="player-info tv-settings-drawer" id="tv-settings-drawer" hidden>
+          <div class="info-top">
+            <span class="info-label">DOLPHIN ENGINE SETTINGS</span>
+            <span class="rating-tag">FULLSCREEN HD</span>
+          </div>
+          <div class="tv-drawer-grid">
+            <div class="tv-drawer-meta">
+              <div class="game-title" id="sidebar-game-title">GameCube <strong>Arcade</strong></div>
+              <p class="game-subtitle" id="sidebar-game-subtitle">Hardware GPU · Save States · Touch &amp; Gamepad</p>
+              <div class="spec-row"><span>Platform</span><b>Nintendo GameCube</b></div>
+              <div class="spec-row"><span>File Types</span><b>ISO · GCM · RVZ · CISO</b></div>
+              <div class="spec-row"><span>Input</span><b>Touch / Gamepad / Keyboard</b></div>
+            </div>
+
+            <div class="tv-drawer-controls">
+              <label class="mode-picker" for="video-mode">
+                <span>Video Mode</span>
+                <select id="video-mode">
+                  <option value="webgpu_1x">GameCube 1× (Fastest 60 FPS · Mobile/WebGL2)</option>
+                  <option value="webgpu_2x" selected>GameCube 2× HD (GPU Upscaled)</option>
+                  <option value="webgpu_3x">GameCube 3× Full HD (1080p+)</option>
+                  <option value="webgpu_4x">GameCube 4× Ultra HD (4K)</option>
+                </select>
+              </label>
+              <label class="mode-picker" for="cpu-mode">
+                <span>CPU Engine (Speed &amp; Compatibility)</span>
+                <select id="cpu-mode">
+                  <option value="6" selected>WASM Compiler · Dual Core (Fastest)</option>
+                  <option value="6_single">WASM Compiler · Fast Single Core (No Splash Hangs)</option>
+                  <option value="6_compat">WASM Compiler · Max Compat (Fix Loading Loops)</option>
+                  <option value="5_dual">Cached Interpreter · Dual Core (iOS No-JIT Fastest)</option>
+                  <option value="5_single">Cached Interpreter · Single Core (100% Accurate No-JIT)</option>
+                </select>
+              </label>
+              <label class="mode-picker" for="clock-mode">
+                <span>Speed Boost (iOS No-JIT Clock)</span>
+                <select id="clock-mode">
+                  <option value="auto" selected>Auto (iOS 45% Safe Boost · Desktop 100%)</option>
+                  <option value="0.40">40% Max Safe Turbo (iPhone / Heavy 3D)</option>
+                  <option value="0.45">45% Fast Console (iPad / iPhone Recommended)</option>
+                  <option value="0.60">60% Smooth (M-Series iPad / Pro)</option>
+                  <option value="1.00">100% Native GameCube Clock</option>
+                </select>
+              </label>
+              <label class="mode-picker" for="mem-mode">
+                <span>Memory Budget (iPad / Android / 3D)</span>
+                <select id="mem-mode">
+                  <option value="auto" selected>Auto (iPad 384 · Android 448 · Desktop 640+)</option>
+                  <option value="384">384 MiB (iPad / Android Safe)</option>
+                  <option value="448">448 MiB (Heavy 3D Games — LEGO Star Wars)</option>
+                  <option value="512">512 MiB (Android Flagship / Tablet)</option>
+                  <option value="352">352 MiB (iPhone Safe)</option>
+                  <option value="320">320 MiB (Ultra Low-RAM)</option>
+                  <option value="640">640 MiB (Desktop / High-RAM Tablet)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="tv-drawer-actions">
+              <button class="button tv-btn-white full-button" id="launch-fullscreen-btn" type="button">Play Fullscreen <b>⛶</b></button>
+              <a class="button tv-btn-glass full-button secondary-button" href="player/">Open Standalone Player <b>↗</b></a>
+              <div class="player-warning" id="player-warning">Preloading Dolphin emulator for instant fullscreen launch…</div>
+            </div>
+          </div>
         </aside>
       </div>
-      <div class="privacy-line"><span>🔒</span> Private by design — your game files stay on your device and are never uploaded.</div>
     </section>
+
+    <!-- 2. SIGNATURE APPLE TV FROSTED-GLASS DOCK (6 GLOSSY 3D PARALLAX APPLE TV BOXES!) -->
+    <section class="tv-dock-section" aria-label="Apple TV Dock">
+      <div class="tv-dock-tray">
+        <button type="button" class="tvos-tile-wrap" data-pick-disc data-tv-focusable="1"
+          data-tv-title="Load GameCube Disc"
+          data-tv-badge="DOLPHIN WEBGPU · 2×/4× HD"
+          data-tv-desc="Open any .iso, .rvz, .gcm, .ciso, or .nkit disc image from your device to launch immediately into fullscreen."
+          data-tv-exts="ISO · RVZ · GCM · CISO · NKIT · 100% LOCAL"
+          data-tv-bg="linear-gradient(135deg, #4f46e5 0%, #312e81 55%, #0c1024 100%)"
+          data-tv-glow-a="rgba(99, 102, 241, 0.56)" data-tv-glow-b="rgba(139, 92, 246, 0.34)">
+          <span class="tvos-tile tile-indigo">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">DISC DRIVE</span>
+              <span class="tile-art-svg">
+                <svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>
+              </span>
+              <span class="tile-art-main">Load Disc</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Load Game</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/blockamok/blockamok.dol" data-demo-title="Blockamok Remix (3D Test)" data-tv-focusable="1"
+          data-tv-title="Blockamok Remix"
+          data-tv-badge="BUILT-IN 3D TEST · 60 FPS"
+          data-tv-desc="High-speed 3D GameCube arcade flyer — ideal for testing WebGPU/WebGL2 HD upscaling and controller response."
+          data-tv-exts="BUILT-IN .DOL · NO FILE NEEDED"
+          data-tv-bg="linear-gradient(135deg, #10b981 0%, #059669 52%, #064e3b 100%)"
+          data-tv-glow-a="rgba(16, 185, 129, 0.52)" data-tv-glow-b="rgba(52, 211, 153, 0.28)">
+          <span class="tvos-tile tile-emerald">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">3D FLYER</span>
+              <span class="tile-art-icon">🟩</span>
+              <span class="tile-art-main">Blockamok</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Blockamok Remix</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/crafti/crafti.dol" data-demo-title="Crafti (3D Voxel)" data-tv-focusable="1"
+          data-tv-title="Crafti 3D"
+          data-tv-badge="BUILT-IN VOXEL SANDBOX"
+          data-tv-desc="Explore and build in a 3D GameCube voxel world right in your browser with full controller and touch support."
+          data-tv-exts="BUILT-IN .DOL · 3D SANDBOX"
+          data-tv-bg="linear-gradient(135deg, #0ea5e9 0%, #0284c7 55%, #0c4a6e 100%)"
+          data-tv-glow-a="rgba(14, 165, 233, 0.52)" data-tv-glow-b="rgba(56, 189, 248, 0.3)">
+          <span class="tvos-tile tile-azure">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">SANDBOX</span>
+              <span class="tile-art-icon">🧊</span>
+              <span class="tile-art-main">Crafti 3D</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Crafti 3D</span>
+        </button>
+
+        <button type="button" class="tvos-tile-wrap" data-demo-url="games/methane/methane.dol" data-demo-title="Super Methane Brothers" data-tv-focusable="1"
+          data-tv-title="Super Methane Bros"
+          data-tv-badge="CLASSIC ARCADE PLATFORMER"
+          data-tv-desc="Jump straight into classic arcade platforming action powered by Dolphin WebAssembly."
+          data-tv-exts="BUILT-IN .DOL · INSTANT PLAY"
+          data-tv-bg="linear-gradient(135deg, #f97316 0%, #ea580c 54%, #7c2d12 100%)"
+          data-tv-glow-a="rgba(249, 115, 22, 0.52)" data-tv-glow-b="rgba(251, 191, 36, 0.28)">
+          <span class="tvos-tile tile-flame">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">ARCADE</span>
+              <span class="tile-art-icon">🔥</span>
+              <span class="tile-art-main">Methane Bros</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Methane Bros</span>
+        </button>
+
+        <a class="tvos-tile-wrap" href="player/" data-tv-focusable="1"
+          data-tv-title="Standalone Dolphin Player"
+          data-tv-badge="FULL-SCREEN DIRECT MODE"
+          data-tv-desc="Open the dedicated standalone GameCube WebGPU/WebGL2 player page directly for maximum viewport size."
+          data-tv-exts="DIRECT PLAYER · WEBGPU + WEBGL2"
+          data-tv-bg="linear-gradient(145deg, #334155 0%, #1e293b 52%, #090d16 100%)"
+          data-tv-glow-a="rgba(100, 116, 139, 0.48)" data-tv-glow-b="rgba(59, 130, 246, 0.28)">
+          <span class="tvos-tile tile-obsidian">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">DIRECT</span>
+              <span class="tile-art-icon">⛶</span>
+              <span class="tile-art-main">Player</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Standalone Player</span>
+        </a>
+
+        <a class="tvos-tile-wrap" href="https://deluxe4arms.github.io/my-arcade/" target="_blank" rel="noopener noreferrer" data-tv-focusable="1"
+          data-tv-title="My Arcade"
+          data-tv-badge="26 CONSOLES · STANDALONE PPSSPP"
+          data-tv-desc="Switch to My Arcade for Standalone PPSSPP 1.20.4 (PSP), PS1, N64, NDS, GBA, SNES, NES, Sega Genesis, and Arcade."
+          data-tv-exts="PSP · PS1 · N64 · NDS · GBA · SNES · 26 SYSTEMS"
+          data-tv-bg="linear-gradient(135deg, #2563eb 0%, #1d4ed8 55%, #0f172a 100%)"
+          data-tv-glow-a="rgba(37, 99, 235, 0.54)" data-tv-glow-b="rgba(14, 165, 233, 0.3)">
+          <span class="tvos-tile tile-snow">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-pill">26 CONSOLES</span>
+              <span class="tile-art-main tile-dark-text">My Arcade</span>
+              <span class="tile-art-sub tile-dark-sub">PSP · PS1 · N64 · GBA</span>
+            </span>
+          </span>
+          <span class="tvos-caption">My Arcade</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- 2.5 RECENTLY PLAYED GAMECUBE BLOCKS (Auto-saved Apple TV Block for every game you play!) -->
+    <section class="tvos-shelf-section" id="tv-played-section" hidden>
+      <div class="tvos-shelf-head">
+        <div>
+          <h2>Recently Played · Your Game Blocks</h2>
+          <p>Every GameCube game you play automatically saves here as an Apple TV block for 1-click relaunch.</p>
+        </div>
+        <button type="button" class="stage-btn stage-btn-glass" id="tv-clear-blocks-btn">Clear Blocks</button>
+      </div>
+      <div class="tvos-grid" id="tv-played-grid"></div>
+    </section>
+
+    <!-- 3. APPLE TV QUICK ACTION BOXES ROW -->
+    <section class="tvos-shelf-section">
+      <div class="tvos-shelf-head">
+        <div>
+          <h2>Quick Launch &amp; Tools</h2>
+          <p>Tap an Apple TV box to jump straight to settings, controls, or diagnostics.</p>
+        </div>
+        <span class="status-chip"><i></i> Private &amp; Local</span>
+      </div>
+
+      <div class="tvos-grid">
+        <button type="button" class="tvos-tile-wrap" data-open-drawer data-tv-focusable="1"
+          data-tv-title="Video &amp; CPU Settings"
+          data-tv-badge="2× / 3× / 4× HD UPSCALING"
+          data-tv-desc="Tune internal HD resolution, WebAssembly compiler mode, iPad/iOS No-JIT clock boost, and RAM budget."
+          data-tv-exts="WEBGPU · WEBGL2 · CACHED INTERPRETER"
+          data-tv-bg="linear-gradient(145deg, #6366f1 0%, #4338ca 55%, #1e1b4b 100%)"
+          data-tv-glow-a="rgba(99, 102, 241, 0.48)" data-tv-glow-b="rgba(167, 139, 250, 0.28)">
+          <span class="tvos-tile tile-violet">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">DOLPHIN</span>
+              <span class="tile-art-icon">⚙️</span>
+              <span class="tile-art-main">HD Settings</span>
+            </span>
+          </span>
+          <span class="tvos-caption">HD &amp; CPU Settings</span>
+        </button>
+
+        <a class="tvos-tile-wrap" href="#controls" data-tv-focusable="1"
+          data-tv-title="Controllers &amp; Keymap"
+          data-tv-badge="XBOX · PS4 · PS5 · TOUCH"
+          data-tv-desc="Automatic Xbox, DualShock, DualSense, Switch Pro, and on-screen touch controller mapping with live detection."
+          data-tv-exts="BLUETOOTH · USB · KEYBOARD · TOUCH"
+          data-tv-bg="linear-gradient(145deg, #14b8a6 0%, #0d9488 55%, #134e4a 100%)"
+          data-tv-glow-a="rgba(20, 184, 166, 0.48)" data-tv-glow-b="rgba(56, 189, 248, 0.26)">
+          <span class="tvos-tile tile-teal">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">GAMEPAD</span>
+              <span class="tile-art-icon">🎮</span>
+              <span class="tile-art-main">Controllers</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Controllers</span>
+        </a>
+
+        <a class="tvos-tile-wrap" href="#system" data-tv-focusable="1"
+          data-tv-title="System Diagnostics"
+          data-tv-badge="GPU &amp; ISOLATION CHECK"
+          data-tv-desc="Verify Secure Context, Cross-Origin Isolation, WebGPU / WebGL2 hardware acceleration, and Gamepad API."
+          data-tv-exts="LIVE HARDWARE REPORT"
+          data-tv-bg="linear-gradient(145deg, #ec4899 0%, #be185d 55%, #500724 100%)"
+          data-tv-glow-a="rgba(236, 72, 153, 0.48)" data-tv-glow-b="rgba(168, 85, 247, 0.28)">
+          <span class="tvos-tile tile-rose">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">HARDWARE</span>
+              <span class="tile-art-icon">⚡</span>
+              <span class="tile-art-main">System Check</span>
+            </span>
+          </span>
+          <span class="tvos-caption">System Check</span>
+        </a>
+
+        <a class="tvos-tile-wrap" href="#guide" data-tv-focusable="1"
+          data-tv-title="How to Play"
+          data-tv-badge="3 QUICK STEPS"
+          data-tv-desc="Learn how to load discs, use F5/F7 save slots, and keep memory card saves safely stored in your browser."
+          data-tv-exts="SAVES · SHORTCUTS · MOBILE GUIDE"
+          data-tv-bg="linear-gradient(145deg, #f59e0b 0%, #d97706 55%, #78350f 100%)"
+          data-tv-glow-a="rgba(245, 158, 11, 0.46)" data-tv-glow-b="rgba(249, 115, 22, 0.26)">
+          <span class="tvos-tile tile-amber">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">GUIDE</span>
+              <span class="tile-art-icon">✦</span>
+              <span class="tile-art-main">How to Play</span>
+            </span>
+          </span>
+          <span class="tvos-caption">How to Play</span>
+        </a>
+
+        <a class="tvos-tile-wrap" href="https://deluxe4arms.github.io/my-arcade/psp-player/index.html?menu=1" target="_blank" rel="noopener noreferrer" data-tv-focusable="1"
+          data-tv-title="Standalone PPSSPP"
+          data-tv-badge="PPSSPP 1.20.4 WEBASSEMBLY"
+          data-tv-desc="Open the standalone PPSSPP 1.20.4 PSP emulator directly from My Arcade with 2×/3× HD and persistent saves."
+          data-tv-exts="PSP · .ISO · .CSO · .CHD · .PBP"
+          data-tv-bg="linear-gradient(145deg, #2563eb 0%, #1d4ed8 50%, #0f172a 100%)"
+          data-tv-glow-a="rgba(37, 99, 235, 0.52)" data-tv-glow-b="rgba(14, 165, 233, 0.3)">
+          <span class="tvos-tile tile-cobalt">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">PPSSPP</span>
+              <span class="tile-art-main">PSP Web</span>
+              <span class="tile-art-sub">1.20.4-wasm</span>
+            </span>
+          </span>
+          <span class="tvos-caption">PPSSPP Menu</span>
+        </a>
+
+        <button type="button" class="tvos-tile-wrap" id="tv-reset-box" data-tv-focusable="1"
+          data-tv-title="Save-Safe Refresh"
+          data-tv-badge="PRESERVES ALL SAVES"
+          data-tv-desc="Clears stale browser caches and reloads GameCube Arcade cleanly without touching your Memory Cards or Save States."
+          data-tv-exts="SAFE CACHE RESET"
+          data-tv-bg="linear-gradient(145deg, #475569 0%, #1e293b 55%, #0f172a 100%)"
+          data-tv-glow-a="rgba(100, 116, 139, 0.44)" data-tv-glow-b="rgba(59, 130, 246, 0.24)">
+          <span class="tvos-tile tile-slate">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">UTILITY</span>
+              <span class="tile-art-icon">↻</span>
+              <span class="tile-art-main">Reset Cache</span>
+            </span>
+          </span>
+          <span class="tvos-caption">Reset Cache</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="privacy-line"><span>🔒</span> Private by design — your game files stay on your device and are never uploaded.</div>
 
     <!-- How to Play -->
     <section class="tvos-section" id="guide">
@@ -205,9 +435,9 @@
         <p>Launch any GameCube image in three quick steps.</p>
       </div>
       <div class="steps-grid">
-        <article class="step-card"><div class="step-top"><span>01</span><span class="step-symbol">◈</span></div><h3>Pick a Game</h3><p>Tap Load Your Game to open an .iso, .rvz, .gcm, or .dol from your device, or try a built-in tile above.</p></article>
+        <article class="step-card"><div class="step-top"><span>01</span><span class="step-symbol">◈</span></div><h3>Pick a Game</h3><p>Tap Load Game in the Apple TV Dock to open an .iso, .rvz, .gcm, or .dol from your device, or launch a built-in 3D game box.</p></article>
         <article class="step-card"><div class="step-top"><span>02</span><span class="step-symbol">▣</span></div><h3>Auto GPU Setup</h3><p>Uses WebGPU or automatic Hardware WebGL2 acceleration with iOS/Android low-RAM safeguards.</p></article>
-        <article class="step-card"><div class="step-top"><span>03</span><span class="step-symbol">✦</span></div><h3>Play Anywhere</h3><p>Play with on-screen touch controls, Bluetooth Xbox/PlayStation controllers, or keyboard + save states.</p></article>
+        <article class="step-card"><div class="step-top"><span>03</span><span class="step-symbol">✦</span></div><h3>Play Anywhere</h3><p>Play with on-screen touch controls, Bluetooth Xbox/PlayStation controllers, or keyboard + 3 save slots (F5/F7).</p></article>
       </div>
     </section>
 
@@ -246,10 +476,10 @@
   </main>
 
   <footer class="site-footer">
-    <a class="brand" href="#home"><span class="brand-badge" aria-hidden="true">GC</span><span class="brand-copy"><strong>GameCube</strong><small>Arcade</small></span></a>
+    <a class="brand" href="#home"><span class="brand-badge tv-brand-mark" aria-hidden="true">GC</span><span class="brand-copy"><strong>GameCube Arcade</strong><small>tvOS Edition</small></span></a>
     <div class="footer-copy"><p>GameCube Arcade — unofficial browser GameCube player, not affiliated with or endorsed by Nintendo or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div>
     <a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">Emulator Project ↗</a>
   </footer>
-  <script src="app.js"></script>
+  <script src="app.js?v=43"></script>
 </body>
 </html>

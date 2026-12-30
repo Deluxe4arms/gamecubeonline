@@ -9,7 +9,7 @@ if (new URLSearchParams(window.location.search).get('resetcache') === '1') {
       }
     } catch {}
     try {
-      const protectedDbs = new Set(['gcw-memory-cards', 'gcw-saves']);
+      const protectedDbs = new Set(['gcw-memory-cards', 'gcw-saves', 'gamecube-arcade-blocks']);
       const dbNames = ['lego-star-wars-arcade', 'gamecube-arcade', 'wasm-dolphin-jit-cache', 'dolphin-jit-cache'];
       if (indexedDB.databases) {
         const list = await indexedDB.databases();
@@ -503,6 +503,16 @@ async function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   lastSelectedGameId = await readDiscGameId(file);
   if (lastSelectedFile !== file) return;
 
+  // Automatically save every played GameCube disc as an Apple TV block
+  window.__GC_SAVE_PLAYED_BLOCK__?.({
+    id: `disc:${file.name}`,
+    title: file.name.replace(/(\.nkit)?\.[^.]+$/i, ''),
+    fileName: file.name,
+    size: file.size || 0,
+    gameId: lastSelectedGameId || '',
+    file,
+  });
+
   if (playerWarning) {
     const modeLabel = videoModeSelect?.selectedOptions?.[0]?.textContent || 'GameCube 2× HD (WebGPU Upscaled)';
     if (/\.nkit\.iso$/i.test(file.name)) {
@@ -544,6 +554,14 @@ function launchBuiltInDemo({ url = 'games/blockamok/blockamok.dol', title = 'Blo
 
   ensureEmulatorLoaded(forceReload);
   setGameActiveUi(demoTitle, 'BUILT-IN GAMECUBE GAME');
+  window.__GC_SAVE_PLAYED_BLOCK__?.({
+    id: `demo:${demoUrl}`,
+    title: demoTitle,
+    fileName: demoUrl.split('/').pop() || demoTitle,
+    size: 0,
+    gameId: 'DOL',
+    demoUrl,
+  });
   enterSiteFullscreen({ requestNative: true });
 
   if (emulatorReady && !forceReload) {
@@ -971,3 +989,381 @@ if (menuButton && nav) {
     menuButton.setAttribute('aria-expanded', 'false');
   }));
 }
+
+/* ============================================================================
+   APPLE TV (tvOS) INTERACTIONS: 3D PARALLAX TILT, TOP SHELF PREVIEW, CLOCK,
+   DARK/LIGHT THEME, SETTINGS DRAWER & ARROW-KEY / D-PAD BOX NAVIGATION
+   ============================================================================ */
+(() => {
+  const drawerBtn = document.querySelector('#tv-settings-drawer-btn');
+  const drawer = document.querySelector('#tv-settings-drawer');
+  const toggleDrawer = (forceOpen) => {
+    if (!drawer) return;
+    const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : drawer.hidden;
+    drawer.hidden = !shouldOpen;
+    if (drawerBtn) drawerBtn.setAttribute('aria-expanded', String(shouldOpen));
+    if (shouldOpen) drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  if (drawerBtn && drawer) {
+    drawerBtn.addEventListener('click', () => toggleDrawer());
+  }
+  document.querySelectorAll('[data-open-drawer]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleDrawer(true));
+  });
+  const tvResetBox = document.querySelector('#tv-reset-box');
+  if (tvResetBox && resetCacheBtn) {
+    tvResetBox.addEventListener('click', () => resetCacheBtn.click());
+  }
+
+  // Dark / Light Apple TV Appearance Toggle (syncs localStorage)
+  const themeBtn = document.querySelector('#tv-theme-toggle');
+  const applyTheme = (theme) => {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-tv-theme', t);
+    try { localStorage.setItem('gc_arcade_tv_theme', t); } catch {}
+    if (themeBtn) {
+      themeBtn.textContent = t === 'dark' ? '☀️' : '🌙';
+      themeBtn.title = t === 'dark' ? 'Switch to Apple TV Light' : 'Switch to Apple TV Dark';
+    }
+  };
+  try { applyTheme(localStorage.getItem('gc_arcade_tv_theme') || 'dark'); } catch { applyTheme('dark'); }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-tv-theme');
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+  }
+
+  // Live Apple TV Clock
+  const clockEl = document.querySelector('#tv-clock');
+  const tickClock = () => {
+    if (!clockEl) return;
+    clockEl.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  };
+  tickClock();
+  setInterval(tickClock, 15000);
+
+  // Live Top Shelf Preview + 3D Parallax Tilt + Specular Glare on every Apple TV Box
+  const shelfBg = document.querySelector('#tv-shelf-backdrop');
+  const shelfBadge = document.querySelector('#tv-shelf-badge');
+  const shelfExts = document.querySelector('#tv-shelf-exts');
+  const shelfTitle = document.querySelector('#tv-shelf-title');
+  const shelfDesc = document.querySelector('#tv-shelf-desc');
+  const shelfEmblem = document.querySelector('#tv-shelf-emblem');
+
+  const bindTvBox = (btn) => {
+    const tile = btn.querySelector('.tvos-tile');
+    if (!tile || btn.dataset.tvBound) return;
+    btn.dataset.tvBound = '1';
+
+    const preview = () => {
+      if (emulatorMounted) return;
+      const t = btn.dataset.tvTitle;
+      if (t && shelfTitle) shelfTitle.textContent = t;
+      if (btn.dataset.tvBadge && shelfBadge) shelfBadge.textContent = btn.dataset.tvBadge;
+      if (btn.dataset.tvDesc && shelfDesc) shelfDesc.textContent = btn.dataset.tvDesc;
+      if (btn.dataset.tvExts && shelfExts) shelfExts.textContent = btn.dataset.tvExts;
+      if (btn.dataset.tvBg && shelfBg) shelfBg.style.background = btn.dataset.tvBg;
+      if (btn.dataset.tvGlowA) document.documentElement.style.setProperty('--tv-glow-a', btn.dataset.tvGlowA);
+      if (btn.dataset.tvGlowB) document.documentElement.style.setProperty('--tv-glow-b', btn.dataset.tvGlowB);
+      if (shelfEmblem) {
+        const svg = tile.querySelector('.tile-art-svg');
+        const icon = tile.querySelector('.tile-art-icon');
+        const word = tile.querySelector('.tile-art-main');
+        shelfEmblem.innerHTML = `${svg ? svg.innerHTML : (icon ? `<span style="font-size:44px;">${icon.textContent}</span>` : '')}<span>${word ? word.textContent : ''}</span>`;
+      }
+    };
+
+    btn.addEventListener('pointerenter', preview);
+    btn.addEventListener('focus', preview);
+
+    btn.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      const r = tile.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const nx = (e.clientX - r.left) / r.width;
+      const ny = (e.clientY - r.top) / r.height;
+      tile.style.setProperty('--rx', `${((0.5 - ny) * 14).toFixed(2)}deg`);
+      tile.style.setProperty('--ry', `${((nx - 0.5) * 16).toFixed(2)}deg`);
+      tile.style.setProperty('--px', `${((nx - 0.5) * 10).toFixed(2)}px`);
+      tile.style.setProperty('--py', `${((ny - 0.5) * 8).toFixed(2)}px`);
+      tile.style.setProperty('--gx', `${(nx * 100).toFixed(1)}%`);
+      tile.style.setProperty('--gy', `${(ny * 100).toFixed(1)}%`);
+    });
+
+    const reset = () => {
+      tile.style.setProperty('--rx', '0deg');
+      tile.style.setProperty('--ry', '0deg');
+      tile.style.setProperty('--px', '0px');
+      tile.style.setProperty('--py', '0px');
+      tile.style.setProperty('--gx', '50%');
+      tile.style.setProperty('--gy', '20%');
+    };
+    btn.addEventListener('pointerleave', reset);
+    btn.addEventListener('blur', reset);
+  };
+
+  document.querySelectorAll('.tvos-tile-wrap').forEach(bindTvBox);
+
+  /* ============================================================================
+     PLAYED GAMES AS APPLE TV BLOCKS (IndexedDB: gamecube-arcade-blocks)
+     ============================================================================ */
+  const BLOCKS_DB = 'gamecube-arcade-blocks';
+  const BLOCKS_STORE = 'games';
+  const playedSection = document.querySelector('#tv-played-section');
+  const playedGrid = document.querySelector('#tv-played-grid');
+  const clearBlocksBtn = document.querySelector('#tv-clear-blocks-btn');
+
+  function openBlocksDb() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(BLOCKS_DB, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(BLOCKS_STORE)) {
+          req.result.createObjectStore(BLOCKS_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function blocksGetAll() {
+    const db = await openBlocksDb();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(BLOCKS_STORE, 'readonly').objectStore(BLOCKS_STORE).getAll();
+      req.onsuccess = () => { db.close(); resolve(req.result || []); };
+      req.onerror = () => { db.close(); reject(req.error); };
+    });
+  }
+
+  async function blocksPut(record) {
+    const db = await openBlocksDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOCKS_STORE, 'readwrite');
+      tx.objectStore(BLOCKS_STORE).put(record);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function blocksDelete(id) {
+    const db = await openBlocksDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOCKS_STORE, 'readwrite');
+      tx.objectStore(BLOCKS_STORE).delete(id);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function blocksClear() {
+    const db = await openBlocksDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOCKS_STORE, 'readwrite');
+      tx.objectStore(BLOCKS_STORE).clear();
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  function gcBlockPalette(title) {
+    const list = [
+      { bg: 'linear-gradient(145deg, #6366f1 0%, #4338ca 52%, #1e1b4b 100%)', a: 'rgba(99, 102, 241, 0.54)', b: 'rgba(139, 92, 246, 0.32)' },
+      { bg: 'linear-gradient(145deg, #2563eb 0%, #1d4ed8 50%, #0f172a 100%)', a: 'rgba(37, 99, 235, 0.54)', b: 'rgba(56, 189, 248, 0.3)' },
+      { bg: 'linear-gradient(145deg, #10b981 0%, #059669 52%, #064e3b 100%)', a: 'rgba(16, 185, 129, 0.52)', b: 'rgba(52, 211, 153, 0.28)' },
+      { bg: 'linear-gradient(145deg, #f97316 0%, #ea580c 52%, #7c2d12 100%)', a: 'rgba(249, 115, 22, 0.52)', b: 'rgba(251, 191, 36, 0.28)' },
+      { bg: 'linear-gradient(145deg, #ec4899 0%, #be185d 52%, #500724 100%)', a: 'rgba(236, 72, 153, 0.5)', b: 'rgba(168, 85, 247, 0.28)' },
+      { bg: 'linear-gradient(145deg, #0ea5e9 0%, #0284c7 52%, #0c4a6e 100%)', a: 'rgba(14, 165, 233, 0.52)', b: 'rgba(56, 189, 248, 0.3)' },
+    ];
+    let h = 0;
+    for (let i = 0; i < (title || '').length; i++) h = ((h << 5) - h + title.charCodeAt(i)) | 0;
+    return list[Math.abs(h) % list.length];
+  }
+
+  function formatGcSize(bytes) {
+    if (!bytes) return 'Built-In';
+    return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(0)} MB`;
+  }
+
+  async function renderPlayedBlocks() {
+    if (!playedSection || !playedGrid) return;
+    try {
+      const items = await blocksGetAll();
+      items.sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0));
+      playedGrid.innerHTML = '';
+      if (!items.length) {
+        playedSection.hidden = true;
+        return;
+      }
+      playedSection.hidden = false;
+      const cubeSvg = '<svg viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.2" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>';
+      for (const item of items.slice(0, 12)) {
+        const pal = gcBlockPalette(item.title);
+        const ready = Boolean(item.file || item.demoUrl);
+        const btn = document.createElement('div');
+        btn.className = 'tvos-tile-wrap';
+        btn.tabIndex = 0;
+        btn.setAttribute('role', 'button');
+        btn.dataset.tvFocusable = '1';
+        btn.dataset.tvTitle = item.title;
+        btn.dataset.tvBadge = item.gameId ? `GAMECUBE · ${item.gameId}` : 'PLAYED GAMECUBE BLOCK';
+        btn.dataset.tvDesc = ready
+          ? `Saved in your browser (${formatGcSize(item.size)}). Tap this Apple TV block to launch straight back into fullscreen.`
+          : `Recently played GameCube disc (${formatGcSize(item.size)}). Tap to re-select ${item.fileName} and play in fullscreen.`;
+        btn.dataset.tvExts = `${formatGcSize(item.size).toUpperCase()} · ${ready ? '1-CLICK PLAY' : 'SELECT DISC'}`;
+        btn.dataset.tvBg = pal.bg;
+        btn.dataset.tvGlowA = pal.a;
+        btn.dataset.tvGlowB = pal.b;
+
+        const shortTitle = item.title.length > 20 ? item.title.slice(0, 19) + '…' : item.title;
+        btn.innerHTML = `
+          <button type="button" class="tv-lib-del" title="Remove Game Block" aria-label="Remove ${item.title}">✕</button>
+          <span class="tvos-tile" style="background:${pal.bg}">
+            <span class="tvos-tile-glare"></span>
+            <span class="tvos-tile-inner">
+              <span class="tile-art-badge">${item.gameId || 'GAMECUBE'}</span>
+              <span class="tile-art-svg">${cubeSvg}</span>
+              <span class="tile-art-main">${shortTitle}</span>
+              <span class="tile-art-sub">${ready ? 'Tap to Play' : 'Select Disc'} · ${formatGcSize(item.size)}</span>
+            </span>
+          </span>
+          <span class="tvos-caption">${item.title}</span>
+        `;
+
+        const launch = () => {
+          if (item.demoUrl) {
+            launchBuiltInDemo({ url: item.demoUrl, title: item.title });
+          } else if (item.file) {
+            mountFileInEmbeddedEmulator(item.file);
+          } else {
+            if (fileStatus) {
+              fileStatus.textContent = `SELECT "${item.fileName}" TO RESUME ${item.title.toUpperCase()}`;
+            }
+            fileInput?.click();
+          }
+        };
+        btn.addEventListener('click', (e) => {
+          if (e.target.closest('.tv-lib-del')) return;
+          launch();
+        });
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); launch(); }
+        });
+        btn.querySelector('.tv-lib-del')?.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await blocksDelete(item.id);
+          renderPlayedBlocks();
+        });
+        bindTvBox(btn);
+        playedGrid.appendChild(btn);
+      }
+    } catch {}
+  }
+
+  window.__GC_SAVE_PLAYED_BLOCK__ = async (entry) => {
+    if (!entry || !entry.id || !entry.title) return;
+    const base = {
+      id: entry.id,
+      title: entry.title,
+      fileName: entry.fileName || entry.title,
+      size: entry.size || 0,
+      gameId: entry.gameId || '',
+      demoUrl: entry.demoUrl || '',
+      lastPlayedAt: Date.now(),
+    };
+    try {
+      await blocksPut({ ...base, file: entry.file || null });
+    } catch {
+      // Fallback if huge ISO exceeds browser IndexedDB quota: still keep the Apple TV block!
+      try { await blocksPut({ ...base, file: null }); } catch {}
+    }
+    renderPlayedBlocks();
+  };
+
+  if (clearBlocksBtn) {
+    clearBlocksBtn.addEventListener('click', async () => {
+      await blocksClear();
+      renderPlayedBlocks();
+    });
+  }
+
+  renderPlayedBlocks();
+
+  // Spatial Arrow-Key + Gamepad D-Pad Navigation across Apple TV boxes
+  function moveFocus(dir) {
+    const boxes = Array.from(document.querySelectorAll('[data-tv-focusable="1"]'))
+      .filter((n) => n.offsetParent !== null);
+    if (!boxes.length) return;
+    const cur = document.activeElement;
+    if (!boxes.includes(cur)) {
+      boxes[0].focus();
+      boxes[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    const cr = cur.getBoundingClientRect();
+    const cx = cr.left + cr.width / 2;
+    const cy = cr.top + cr.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    for (const b of boxes) {
+      if (b === cur) continue;
+      const br = b.getBoundingClientRect();
+      const dx = (br.left + br.width / 2) - cx;
+      const dy = (br.top + br.height / 2) - cy;
+      if (dir === 'right' && dx <= 12) continue;
+      if (dir === 'left' && dx >= -12) continue;
+      if (dir === 'down' && dy <= 12) continue;
+      if (dir === 'up' && dy >= -12) continue;
+      const primary = (dir === 'left' || dir === 'right') ? Math.abs(dx) : Math.abs(dy);
+      const secondary = (dir === 'left' || dir === 'right') ? Math.abs(dy) : Math.abs(dx);
+      const score = primary + secondary * 2.6;
+      if (score < bestScore) { bestScore = score; best = b; }
+    }
+    if (best) {
+      best.focus();
+      best.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (emulatorMounted) return;
+    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    const map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    if (map[e.key]) {
+      e.preventDefault();
+      moveFocus(map[e.key]);
+    }
+  });
+
+  let lastPadNav = 0;
+  let lastPadA = false;
+  function pollTvGamepad() {
+    if (!emulatorMounted && navigator.getGamepads) {
+      const pad = [...navigator.getGamepads()].find((p) => p && p.connected && p.buttons?.length >= 8);
+      if (pad) {
+        const now = performance.now();
+        const lx = pad.axes?.[0] || 0;
+        const ly = pad.axes?.[1] || 0;
+        const up = pad.buttons[12]?.pressed || ly < -0.55;
+        const down = pad.buttons[13]?.pressed || ly > 0.55;
+        const left = pad.buttons[14]?.pressed || lx < -0.55;
+        const right = pad.buttons[15]?.pressed || lx > 0.55;
+        const confirm = Boolean(pad.buttons[0]?.pressed);
+        if (now - lastPadNav > 190) {
+          if (left) { moveFocus('left'); lastPadNav = now; }
+          else if (right) { moveFocus('right'); lastPadNav = now; }
+          else if (up) { moveFocus('up'); lastPadNav = now; }
+          else if (down) { moveFocus('down'); lastPadNav = now; }
+        }
+        if (confirm && !lastPadA && document.activeElement?.dataset?.tvFocusable === '1') {
+          document.activeElement.click();
+        }
+        lastPadA = confirm;
+      } else {
+        lastPadA = false;
+      }
+    }
+    requestAnimationFrame(pollTvGamepad);
+  }
+  pollTvGamepad();
+})();
