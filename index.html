@@ -4,17 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="GameCube">
+  <meta name="apple-mobile-web-app-title" content="GameCube Arcade">
+  <meta name="application-name" content="GameCube Arcade">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#080b12">
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="manifest.json?v=52">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=52">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png?v=52">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png?v=52">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=52">
   <meta name="description" content="GameCube Arcade — Apple TV (tvOS) style browser GameCube player with WebGPU &amp; WebGL2 hardware upscaling, 3 save slots, and Xbox/PS4/PS5/touch controllers.">
   <title>GameCube Arcade</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=49">
+  <link rel="stylesheet" href="styles.css?v=52">
 </head>
 <body>
   <!-- Dynamic Apple TV Ambient Wallpaper Glow -->
@@ -24,7 +29,7 @@
   <header class="site-header tv-topbar">
     <a class="brand" href="#home" aria-label="GameCube Arcade home">
       <span class="brand-badge tv-brand-mark" aria-hidden="true">
-        <svg width="20" height="20" viewBox="0 0 48 48" fill="none"><polygon points="24,6 40,15 40,33 24,42 8,33 8,15" stroke="currentColor" stroke-width="3.4" fill="currentColor" fill-opacity="0.16"/><polyline points="8,15 24,24 40,15" stroke="currentColor" stroke-width="3"/><line x1="24" y1="24" x2="24" y2="42" stroke="currentColor" stroke-width="3"/></svg>
+        <img src="assets/icons/apple-touch-icon.png" alt="GameCube Arcade" class="tv-brand-logo-img">
       </span>
       <span class="brand-copy"><strong>GameCube Arcade</strong><small>tvOS Edition</small></span>
     </a>
@@ -472,7 +477,7 @@
   </main>
 
   <footer class="site-footer">
-    <a class="brand" href="#home"><span class="brand-badge tv-brand-mark" aria-hidden="true">GC</span><span class="brand-copy"><strong>GameCube Arcade</strong><small>tvOS Edition</small></span></a>
+    <a class="brand" href="#home"><span class="brand-badge tv-brand-mark" aria-hidden="true"><img src="assets/icons/apple-touch-icon.png" alt="GameCube Arcade" class="tv-brand-logo-img"></span><span class="brand-copy"><strong>GameCube Arcade</strong><small>tvOS Edition</small></span></a>
     <div class="footer-copy"><p>GameCube Arcade — unofficial browser GameCube player, not affiliated with or endorsed by Nintendo or the Dolphin Emulator Project.</p><p>Game images are not included. Use only game files you are authorized to use.</p></div>
     <a class="footer-link" href="https://github.com/alishobeiri/gamecube-webgpu" target="_blank" rel="noopener noreferrer">Emulator Project ↗</a>
   </footer>
@@ -490,6 +495,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=51"></script>
+  <script src="app.js?v=52"></script>
 </body>
 </html>

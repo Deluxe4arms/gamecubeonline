@@ -1204,3 +1204,25 @@ html[data-tv-theme="light"] .site-footer { background: rgba(255, 255, 255, 0.44)
   .compat-row { grid-template-columns: 18px 1fr; }
   .compat-row strong { grid-column: 2; justify-self: start; margin-top: 4px; }
 }
+
+/* Apple iOS 26/27, iPadOS & macOS Dock App Icon Brand Mark + Standalone Safe Areas */
+.tv-brand-mark {
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 10px !important;
+}
+.tv-brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: inherit;
+}
+@media (display-mode: standalone) {
+  .tv-topbar {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .tvos-shell {
+    padding-bottom: max(36px, env(safe-area-inset-bottom));
+  }
+}

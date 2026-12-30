@@ -72,12 +72,17 @@ export function detachAudio(buffer) {
   bindLatest();
 }
 
-// Also cover direct boot, browser suspension/interruption, and setup failure.
+// Also cover direct boot, browser suspension/interruption (iOS 26/27 Safari), and setup failure.
 function retryOnGesture(event) {
   if ((requested || latest) && (!node || ctx?.state !== 'running')) unlockAudio(event);
 }
-for (const name of ['touchstart', 'pointerdown', 'click', 'pointerup', 'keydown', 'drop'])
+for (const name of ['touchstart', 'touchend', 'pointerdown', 'click', 'pointerup', 'keydown', 'drop'])
   addEventListener(name, retryOnGesture, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !muted && ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
+    ctx.resume().catch(() => {});
+  }
+});
 
 export function setMuted(value) {
   muted = value;

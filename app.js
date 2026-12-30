@@ -963,7 +963,7 @@ function detectHardwareWebGL2() {
   if (!navigator.gpu && IS_IPAD_OR_IOS) {
     setCheck('webgpu', 'SOFTWARE FALLBACK', 'warn');
     if (playerWarning && !emulatorMounted) {
-      playerWarning.textContent = 'WebGPU is off in Safari on this iPad. Enable it in Settings → Safari → Advanced → Feature Flags → WebGPU (or update to iPadOS 26) for full HD speed; software mode still runs automatically.';
+      playerWarning.textContent = 'WebGPU is off in Safari on this device. Enable it in Settings → Safari → Advanced → Feature Flags → WebGPU (enabled by default on iOS/iPadOS 26 & 27) for full HD speed; software mode still runs automatically.';
     }
   } else {
     setCheck('webgpu', gl2 ? 'WEBGL2 (SOFTWARE)' : 'SOFTWARE FALLBACK', 'warn');
