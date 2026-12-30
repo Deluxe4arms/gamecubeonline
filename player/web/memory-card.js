@@ -5,9 +5,16 @@ const DB_NAME = 'gcw-memory-cards';
 const STORE = 'files';
 
 export function isCardFile(path) {
-  if (typeof path !== 'string' || !path.startsWith('/user/GC/')) return false;
+  if (typeof path !== 'string') return false;
   if (path.split('/').slice(1).some(part => !part || part === '.' || part === '..')) return false;
-  return /(?:\.gci|\.raw|\/MC_SYSTEM_AREA)$/i.test(path);
+  if (path.startsWith('/user/GC/')) {
+    return /(?:\.gci|\.raw|\/MC_SYSTEM_AREA)$/i.test(path);
+  }
+  // Also persist Wii NAND in-game saves under /user/Wii/title/
+  if (path.startsWith('/user/Wii/title/')) {
+    return !path.endsWith('.tmp');
+  }
+  return false;
 }
 
 function openCards(indexedDB) {
@@ -66,11 +73,17 @@ export async function restoreMemoryCard(FS, indexedDB, { writable, saved, failed
   const close = FS.close.bind(FS);
   const rename = FS.rename.bind(FS);
   const unlink = FS.unlink.bind(FS);
+  const writeFn = FS.write ? FS.write.bind(FS) : null;
   const pending = new Set();
+  const writeTimers = new Map();
   function mirror(oldPath, newPath) {
     const remove = isCardFile(oldPath);
     const write = isCardFile(newPath);
     if (!remove && !write) return;
+    if (write && writeTimers.has(newPath)) {
+      clearTimeout(writeTimers.get(newPath));
+      writeTimers.delete(newPath);
+    }
     try {
       const bytes = write ? FS.readFile(newPath) : null;
       const writeback = transaction(db, 'readwrite', store => {
@@ -90,6 +103,22 @@ export async function restoreMemoryCard(FS, indexedDB, { writable, saved, failed
     mirror(null, path);
     return result;
   };
+  if (writeFn) {
+    FS.write = (stream, buffer, offset, length, position, canOwn) => {
+      const result = writeFn(stream, buffer, offset, length, position, canOwn);
+      if (result > 0 && stream?.node && FS.isFile(stream.node.mode)) {
+        const path = FS.getPath(stream.node);
+        if (isCardFile(path)) {
+          if (writeTimers.has(path)) clearTimeout(writeTimers.get(path));
+          writeTimers.set(path, setTimeout(() => {
+            writeTimers.delete(path);
+            mirror(null, path);
+          }, 500));
+        }
+      }
+      return result;
+    };
+  }
   FS.rename = (oldPath, newPath) => {
     const result = rename(oldPath, newPath);
     // Dolphin renames deleted saves to *.gci.deleted; don't resurrect them on boot.
@@ -101,5 +130,12 @@ export async function restoreMemoryCard(FS, indexedDB, { writable, saved, failed
     mirror(path, null);
     return result;
   };
-  return () => Promise.all(pending);
+  return async () => {
+    for (const [p, t] of writeTimers.entries()) {
+      clearTimeout(t);
+      writeTimers.delete(p);
+      mirror(null, p);
+    }
+    await Promise.all(pending);
+  };
 }

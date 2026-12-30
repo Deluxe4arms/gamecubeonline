@@ -4,7 +4,7 @@
 // Dropped files are mounted with WORKERFS, so disc images are read from disk on demand
 // (File.slice + FileReaderSync) instead of being copied into WebAssembly memory.
 import createDolphin from './dolphin.js';
-import { restoreMemoryCard } from './memory-card.js';
+import { restoreMemoryCard } from './memory-card.js?v=51';
 import { isStateFile, openStateOperation, stateDirectory, stateFileIO } from './state-files.js';
 import { CORE_STATE, HOST_ALIVE } from './shared.js';
 

@@ -176,8 +176,34 @@ if (isEmbedded) {
   // Request persistent storage so the browser keeps in-game memory card saves and save states.
   navigator.storage?.persist?.().catch(() => {});
 
+  // Subtle floating toast so the player sees instant confirmation whenever an in-game save hits browser storage.
+  let gcToastEl = null;
+  let gcToastTimer = null;
+  let lastGcSaveToastAt = 0;
+  function showEmbedSaveToast(message, isError = false) {
+    if (!message) return;
+    const now = Date.now();
+    if (!isError && now - lastGcSaveToastAt < 3000) return;
+    lastGcSaveToastAt = now;
+    if (!gcToastEl) {
+      gcToastEl = document.createElement('div');
+      gcToastEl.id = 'gc-save-toast';
+      gcToastEl.setAttribute('role', 'status');
+      gcToastEl.setAttribute('aria-live', 'polite');
+      gcToastEl.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9999;padding:8px 16px;border-radius:999px;background:rgba(14,18,30,0.92);border:1px solid rgba(255,255,255,0.22);color:#f4f7fc;font:700 13px/1.3 Inter,system-ui,-apple-system,sans-serif;pointer-events:none;opacity:0;transition:opacity 0.25s ease;box-shadow:0 8px 24px rgba(0,0,0,0.45);backdrop-filter:blur(10px);';
+      document.body.appendChild(gcToastEl);
+    }
+    gcToastEl.style.borderColor = isError ? 'rgba(255,107,129,0.6)' : 'rgba(115,209,139,0.55)';
+    gcToastEl.style.color = isError ? '#ffd6de' : '#d8fce2';
+    gcToastEl.textContent = isError ? `⚠️ ${message}` : `💾 ${message}`;
+    gcToastEl.style.opacity = '1';
+    clearTimeout(gcToastTimer);
+    gcToastTimer = setTimeout(() => { if (gcToastEl) gcToastEl.style.opacity = '0'; }, 3200);
+  }
+
   // Relay save notifications and Dolphin errors/alerts to the parent page.
   window.gcwOnSaveNotice = (message, kind) => {
+    showEmbedSaveToast(message, kind === 'error');
     notifyParent({ type: 'gamecube:save-status', message, kind });
   };
   window.gcwOnError = (message) => {
