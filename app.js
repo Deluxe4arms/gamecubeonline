@@ -459,23 +459,36 @@ function setGameActiveUi(title, subtitle = '') {
   }
 }
 
-async function readDiscGameId(file) {
+async function readDiscHeaderInfo(file) {
+  let gameId = '';
+  let internalTitle = '';
   try {
-    if (!file || file.size < 64) return '';
-    const buf = await file.slice(0, 64).arrayBuffer();
+    if (!file || file.size < 128) return { gameId, internalTitle };
+    const buf = await file.slice(0, 128).arrayBuffer();
     const bytes = new Uint8Array(buf);
-    // Standard GameCube ISO/GCM has 6-char ASCII Game ID at offset 0 (e.g. G5LE64, GL7E64)
     const head = String.fromCharCode(...bytes.slice(0, 6));
-    if (/^[GDPU][A-Z0-9]{5}$/.test(head)) return head;
-    // RVZ / WIA stores the 6-char disc header starting at byte 0x58 (check up to 128 bytes if needed)
-    if (head.startsWith('RVZ') || head.startsWith('WIA')) {
-      const buf2 = await file.slice(0x50, 0x90).arrayBuffer();
-      const str2 = String.fromCharCode(...new Uint8Array(buf2));
+    if (/^[GDPU][A-Z0-9]{5}$/.test(head)) {
+      gameId = head;
+      // Standard GameCube ISO/GCM stores its internal ASCII title at offset 0x20..0x60
+      let raw = '';
+      for (let i = 0x20; i < 0x60 && bytes[i] !== 0; i++) {
+        if (bytes[i] >= 32 && bytes[i] <= 126) raw += String.fromCharCode(bytes[i]);
+      }
+      internalTitle = raw.trim();
+    } else if (head.startsWith('RVZ') || head.startsWith('WIA')) {
+      const buf2 = await file.slice(0x50, 0xD0).arrayBuffer();
+      const b2 = new Uint8Array(buf2);
+      const str2 = String.fromCharCode(...b2);
       const m = str2.match(/[GDPU][A-Z0-9]{5}/);
-      if (m) return m[0];
+      if (m) gameId = m[0];
     }
   } catch {}
-  return '';
+  return { gameId, internalTitle };
+}
+
+async function readDiscGameId(file) {
+  const info = await readDiscHeaderInfo(file);
+  return info.gameId;
 }
 
 async function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
@@ -500,13 +513,15 @@ async function mountFileInEmbeddedEmulator(file, { forceReload = false } = {}) {
   setGameActiveUi(file.name.replace(/\.[^.]+$/, ''), `${size} · GAMECUBE DISC`);
   enterSiteFullscreen({ requestNative: true });
 
-  lastSelectedGameId = await readDiscGameId(file);
+  const headerInfo = await readDiscHeaderInfo(file);
+  lastSelectedGameId = headerInfo.gameId;
   if (lastSelectedFile !== file) return;
 
   // Automatically save every played GameCube disc as an Apple TV block
   window.__GC_SAVE_PLAYED_BLOCK__?.({
     id: `disc:${file.name}`,
     title: file.name.replace(/(\.nkit)?\.[^.]+$/i, ''),
+    internalTitle: headerInfo.internalTitle || '',
     fileName: file.name,
     size: file.size || 0,
     gameId: lastSelectedGameId || '',
@@ -1070,8 +1085,13 @@ if (menuButton && nav) {
       if (btn.dataset.tvGlowB) document.documentElement.style.setProperty('--tv-glow-b', btn.dataset.tvGlowB);
       if (shelfEmblem) {
         const coverSrc = btn.dataset.tvCover || '';
+        const consoleImg = btn.dataset.tvConsoleImg || '';
         if (coverSrc) {
-          shelfEmblem.innerHTML = `<img class="tv-shelf-emblem-img" src="${coverSrc}" alt="">`;
+          const isRemote = /^https?:\/\//i.test(coverSrc);
+          shelfEmblem.innerHTML = `<img class="tv-shelf-emblem-img" src="${coverSrc}"${isRemote ? ' crossorigin="anonymous"' : ''} alt="">`;
+        } else if (consoleImg) {
+          const isStudio = btn.dataset.tvConsoleStudio === '1';
+          shelfEmblem.innerHTML = `<img class="tv-shelf-emblem-console${isStudio ? ' studio-jpg' : ''}" src="${consoleImg}" alt="">`;
         } else {
           const svg = tile.querySelector('.tile-art-svg');
           const icon = tile.querySelector('.tile-art-icon');
@@ -1230,8 +1250,79 @@ if (menuButton && nav) {
     });
   }
 
-  async function resolveOfficialGcCover(title) {
-    const clean = sanitizeLibretroName(title);
+  let gcCoverIndexPromise = null;
+
+  function normalizeGcQuery(str) {
+    return String(str || '')
+      .replace(/(\.nkit)?\.[^/.]+$/i, '')
+      .replace(/\s*\([^)]*\)/g, ' ')
+      .replace(/\s*\[[^\]]*\]/g, ' ')
+      .replace(/\b(usa|eur|europe|jpn|japan|world|en|fr|de|es|it|ja|rev\s*\d+|v\d+(\.\d+)?|nkit|disc\s*\d+)\b/gi, ' ')
+      .replace(/\bssx3\b/gi, 'ssx 3')
+      .replace(/\bssbm\b/gi, 'super smash bros melee')
+      .replace(/\bmkdd\b/gi, 'mario kart double dash')
+      .replace(/\blsw\b/gi, 'lego star wars')
+      .replace(/[^a-z0-9]+/gi, ' ')
+      .toLowerCase()
+      .trim();
+  }
+
+  function loadGcCoverIndex() {
+    if (!gcCoverIndexPromise) {
+      gcCoverIndexPromise = fetch('./assets/gc-covers.json')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && d.titles ? {
+          repo: d.repo || 'Nintendo_-_GameCube',
+          entries: d.titles.map((t) => ({ raw: t, norm: normalizeGcQuery(t) })),
+        } : null)
+        .catch(() => null);
+    }
+    return gcCoverIndexPromise;
+  }
+
+  function matchGcCoverTitle(query, entries) {
+    const q = normalizeGcQuery(query);
+    if (!q || !entries?.length) return '';
+    const qCompact = q.replace(/\s+/g, '');
+    const qTokens = q.split(' ').filter(Boolean);
+    let best = '';
+    let bestScore = 0;
+
+    for (const e of entries) {
+      if (!e.norm) continue;
+      if (e.norm === q) return e.raw;
+      if (e.norm.replace(/\s+/g, '') === qCompact) return e.raw;
+      const eTokens = e.norm.split(' ').filter(Boolean);
+      const eSet = new Set(eTokens);
+      let hits = 0;
+      for (const tok of qTokens) {
+        if (eSet.has(tok)) hits += 1;
+        else if (tok.length >= 3 && eTokens.some((et) => et.startsWith(tok) || tok.startsWith(et))) hits += 0.7;
+      }
+      if (!hits) continue;
+      const recall = hits / qTokens.length;
+      const precision = hits / eTokens.length;
+      let score = (recall * 0.68) + (precision * 0.32);
+      if (e.norm.startsWith(q) || q.startsWith(e.norm)) score += 0.14;
+      if (score > bestScore) { bestScore = score; best = e.raw; }
+    }
+    return bestScore >= 0.54 ? best : '';
+  }
+
+  async function resolveOfficialGcCover(title, internalTitle = '') {
+    const idx = await loadGcCoverIndex();
+    if (idx?.entries?.length) {
+      for (const candidate of [title, internalTitle].filter(Boolean)) {
+        const matched = matchGcCoverTitle(candidate, idx.entries);
+        if (matched) {
+          const url = `https://cdn.jsdelivr.net/gh/libretro-thumbnails/${idx.repo}@master/Named_Boxarts/${encodeURIComponent(matched)}.png`;
+          const found = await probeImageCors(url);
+          if (found) return found;
+        }
+      }
+    }
+
+    const clean = sanitizeLibretroName(title || internalTitle);
     if (!clean) return '';
     const noTags = clean.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
     const names = Array.from(new Set([
@@ -1249,6 +1340,25 @@ if (menuButton && nav) {
       }
     }
     return '';
+  }
+
+  let gcBackfilled = false;
+  async function backfillMissingGcCovers(items) {
+    if (gcBackfilled || !items?.length) return;
+    gcBackfilled = true;
+    let updated = false;
+    for (const it of items) {
+      if (it.demoUrl) continue;
+      if (it.coverUrl && /^https?:\/\//i.test(it.coverUrl)) continue;
+      const official = await resolveOfficialGcCover(it.title || it.fileName, it.internalTitle || '');
+      if (official) {
+        try {
+          await blocksPut({ ...it, coverUrl: official });
+          updated = true;
+        } catch {}
+      }
+    }
+    if (updated) renderPlayedBlocks();
   }
 
   function buildGcBlockElement(item, closeFolderOnLaunch = false) {
@@ -1365,6 +1475,7 @@ if (menuButton && nav) {
       const items = await blocksGetAll();
       items.sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0));
       cachedGcBlocks = items;
+      backfillMissingGcCovers(items);
 
       // Update live 3×2 mini preview inside the Apple TV Games Folder box (with real game images!)
       if (folderCountBadge) {
@@ -1438,6 +1549,7 @@ if (menuButton && nav) {
       id: entry.id,
       title: entry.title,
       fileName: entry.fileName || entry.title,
+      internalTitle: entry.internalTitle || '',
       size: entry.size || 0,
       gameId: entry.gameId || '',
       demoUrl: entry.demoUrl || '',
@@ -1453,7 +1565,7 @@ if (menuButton && nav) {
 
     // Fetch official GameCube box art in the background if we don't have an image yet
     if (!existingCover && !entry.demoUrl) {
-      const official = await resolveOfficialGcCover(entry.title);
+      const official = await resolveOfficialGcCover(entry.title, entry.internalTitle || '');
       if (official) {
         try {
           const all = await blocksGetAll();
