@@ -305,7 +305,8 @@ if (isEmbedded) {
       unlockAudio();
       keepScreenAwake();
       const name = data.name || data.file.name || 'game.iso';
-      const cleanTitle = name.replace(/\.[^.]+$/, '');
+      const cleanTitle = name.replace(/(\.nkit)?\.[^.]+$/i, '');
+      activeThumbTitle = cleanTitle;
       showBootLoader(`Booting ${cleanTitle}…`, 'Loading disc & compiling shaders (first boot takes a few seconds)…');
       window.gcw?.load?.(data.file, name);
       scheduleThumbCaptures();
@@ -316,6 +317,7 @@ if (isEmbedded) {
     } else if (data.type === 'gamecube:mount-url' && data.url) {
       unlockAudio();
       keepScreenAwake();
+      activeThumbTitle = data.title || 'GameCube Game';
       showBootLoader(`Booting ${data.title || 'GameCube Game'}…`, 'Loading Dolphin engine & compiling GPU shaders…');
       window.gcw?.loadUrl?.(data.url);
       scheduleThumbCaptures();
@@ -376,6 +378,7 @@ if (isEmbedded) {
   // so the Apple TV Games Folder and Played Game Blocks display the real game image!
   let thumbCaptureCount = 0;
   let thumbTimers = [];
+  let activeThumbTitle = '';
   function clearThumbTimers() {
     thumbTimers.forEach((t) => clearTimeout(t));
     thumbTimers = [];
@@ -403,7 +406,7 @@ if (isEmbedded) {
       if (lit < 25) return false;
       const dataUrl = tmp.toDataURL('image/jpeg', 0.82);
       if (dataUrl && dataUrl.length > 1200) {
-        notifyParent({ type: 'gamecube:thumbnail', dataUrl });
+        notifyParent({ type: 'gamecube:thumbnail', dataUrl, title: activeThumbTitle });
         thumbCaptureCount++;
         return true;
       }
